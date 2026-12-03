@@ -46,6 +46,11 @@ foreach ($semesters as $semester) {
 $semesterName = (string) ($selectedSemester['semester_Name'] ?? 'No semester selected');
 $courseDeptSql = $deptID === null ? '' : ' AND c.dept_ID = ?';
 $courseDeptParams = $deptID === null ? [] : [$deptID];
+$gradePointsSql = static function (string $column): string {
+	return "CASE UPPER(TRIM($column)) WHEN 'A' THEN 4.0 WHEN 'A-' THEN 3.7 WHEN 'B+' THEN 3.3
+	 WHEN 'B' THEN 3.0 WHEN 'B-' THEN 2.7 WHEN 'C+' THEN 2.3 WHEN 'C' THEN 2.0
+	 WHEN 'C-' THEN 1.7 WHEN 'D+' THEN 1.3 WHEN 'D' THEN 1.0 WHEN 'F' THEN 0.0 ELSE NULL END";
+};
 
 $chartData = [];
 $chartErrors = [];
@@ -65,18 +70,38 @@ $loadChart('student_level', static fn(): array => all_rows(
 	"SELECT student_Type AS label, COUNT(*) AS value
 	 FROM Student GROUP BY student_Type ORDER BY student_Type"
 ));
-$loadChart('student_year', static fn(): array => all_rows(
-	$pdo,
-	"SELECT CASE student_Year
-	          WHEN 1 THEN 'Freshman · Year 1'
-	          WHEN 2 THEN 'Sophomore · Year 2'
-	          WHEN 3 THEN 'Junior · Year 3'
-	          WHEN 4 THEN 'Senior · Year 4'
-	          ELSE 'Year not recorded'
-	        END AS label, COUNT(*) AS value
-	 FROM Student WHERE student_Type = 'Undergraduate'
-	 GROUP BY student_Year ORDER BY student_Year"
-));
+$loadChart('student_year', static function () use ($pdo, $gradePointsSql): array {
+	$historyPoints = $gradePointsSql('sh.Grade');
+	$overallPoints = $gradePointsSql('og.overall_Grade');
+	return all_rows($pdo,
+		"WITH official_rows AS (
+		 SELECT sh.student_ID,sh.course_ID,$historyPoints AS points,c.course_Credits
+		 FROM Student_History sh JOIN Course c ON c.course_ID=sh.course_ID
+		 WHERE NOT EXISTS (SELECT 1 FROM Overall_Grade published
+		   WHERE published.student_ID=sh.student_ID AND published.CRN=sh.CRN AND published.is_Published=1)
+		 UNION ALL
+		 SELECT og.student_ID,cs.course_ID,$overallPoints,c.course_Credits
+		 FROM Overall_Grade og JOIN Course_Section cs ON cs.CRN=og.CRN
+		 JOIN Course c ON c.course_ID=cs.course_ID
+		 WHERE og.is_Published=1 AND og.overall_Grade IS NOT NULL
+		), best_course AS (
+		 SELECT student_ID,course_ID,MAX(points) AS points,MAX(course_Credits) AS credits
+		 FROM official_rows GROUP BY student_ID,course_ID
+		), earned AS (
+		 SELECT student_ID,SUM(credits) AS credits FROM best_course WHERE points>=1.0 GROUP BY student_ID
+		), standing AS (
+		 SELECT st.student_ID,CASE
+		   WHEN COALESCE(earned.credits,0)<30 THEN 'Freshman · Year 1'
+		   WHEN earned.credits<60 THEN 'Sophomore · Year 2'
+		   WHEN earned.credits<90 THEN 'Junior · Year 3'
+		   ELSE 'Senior · Year 4' END AS label
+		 FROM Student st LEFT JOIN earned ON earned.student_ID=st.student_ID
+		 WHERE st.student_Type='Undergraduate'
+		)
+		SELECT label,COUNT(*) AS value FROM standing GROUP BY label
+		ORDER BY FIELD(label,'Freshman · Year 1','Sophomore · Year 2','Junior · Year 3','Senior · Year 4')"
+	);
+});
 $loadChart('student_load', static fn(): array => all_rows(
 	$pdo,
 	"SELECT COALESCE(CASE
@@ -206,11 +231,6 @@ $loadChart('holds', static fn(): array => all_rows(
 // published overall grades. Enrolled mapped courses are In Progress. GE areas
 // are measured as areas (rather than treating every eligible option as a
 // mandatory course).
-$gradePointsSql = static function (string $column): string {
-	return "CASE UPPER(TRIM($column)) WHEN 'A' THEN 4.0 WHEN 'A-' THEN 3.7 WHEN 'B+' THEN 3.3
-	 WHEN 'B' THEN 3.0 WHEN 'B-' THEN 2.7 WHEN 'C+' THEN 2.3 WHEN 'C' THEN 2.0
-	 WHEN 'C-' THEN 1.7 WHEN 'D+' THEN 1.3 WHEN 'D' THEN 1.0 WHEN 'F' THEN 0.0 ELSE NULL END";
-};
 $loadChart('program_audit', static function () use ($pdo, $semesterID, $gradePointsSql): array {
 	if ($semesterID < 1) return [];
 	$officialHistoryPoints = $gradePointsSql('sh.Grade');
@@ -497,7 +517,7 @@ $profileEmail = trim((string) ($_SESSION['email'] ?? ''));
 			<div class="stat-section-title"><div><p class="stat-kicker">Student and faculty population</p><h2 id="population-heading">Academic profile</h2></div><span><?= e($semesterName) ?></span></div>
 			<div class="stat-grid">
 				<?php $graph('Undergraduate vs Graduate', 'Student records grouped by academic level.', $chartData['student_level'] ?? [], [['key'=>'value','label'=>'Students']]); ?>
-				<?php $graph('Undergraduate classification', 'Recorded student year for undergraduate students.', $chartData['student_year'] ?? [], [['key'=>'value','label'=>'Students']]); ?>
+				<?php $graph('Undergraduate classification', 'Freshman through senior status calculated from official earned credits; no academic records are changed.', $chartData['student_year'] ?? [], [['key'=>'value','label'=>'Students']]); ?>
 				<?php $graph('Full-Time vs Part-Time students', 'Recorded subtype classification across both academic levels.', $chartData['student_load'] ?? [], [['key'=>'value','label'=>'Students']]); ?>
 				<?php $graph('Faculty workload classification', 'Calculated from active assigned course credits for the selected semester.', $chartData['faculty_workload'] ?? [], [['key'=>'value','label'=>'Faculty']]); ?>
 			</div>
