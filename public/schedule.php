@@ -37,6 +37,7 @@ $sql = "SELECT
 			cs.CRN,
 			cs.section_No,
 			cs.time_Slot_ID,
+			cs.time_Slot_ID_2,
 			cs.lecture_ID,
 			cs.lab_ID,
 			cs.available_Seats,
@@ -173,7 +174,8 @@ demo_schedule_notice($semesterID);
 							<td><?= e($section['course_Name']) ?></td>
 							<td><?= e($section['section_No']) ?></td>
 							<td><?= e($section['instructor']) ?></td>
-							<td><?= e(time_slot_label($pdo, (int) $section['time_Slot_ID'])) ?></td>
+							<?php $meetingLabels = [time_slot_label($pdo, (int) $section['time_Slot_ID'])]; if ((int) ($section['time_Slot_ID_2'] ?? 0) > 0) $meetingLabels[] = time_slot_label($pdo, (int) $section['time_Slot_ID_2']); ?>
+			<td><?= e(implode(' + ', $meetingLabels)) ?></td>
 							<td><?= e(section_room_label($pdo, $section['lecture_ID'] !== null ? (int) $section['lecture_ID'] : null, $section['lab_ID'] !== null ? (int) $section['lab_ID'] : null)) ?></td>
 							<td><?= e($section['course_Credits']) ?></td>
 							<td><?= e($section['course_Type']) ?></td>

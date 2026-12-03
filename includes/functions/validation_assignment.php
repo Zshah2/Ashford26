@@ -133,8 +133,6 @@ function validate_time_slot(PDO $pdo, int $timeSlotID, array &$errors): void
 
 /**
  * Enforce the Fall 2026-and-later Friday/Saturday scheduling policy.
- * Unchanged legacy assignments are grandfathered so unrelated edits do not
- * require an unapproved migration.
  *
  * @return array<int, string>
  */
@@ -177,24 +175,6 @@ function validate_friday_saturday_schedule_rule(
 		? array_column(all_rows($pdo, 'SELECT d.day_Of_Week FROM Time_Slot_Day tsd JOIN Day d ON d.day_ID=tsd.day_ID WHERE tsd.time_Slot_ID=?', [(int) $timeSlotID2]), 'day_Of_Week')
 		: [];
 
-	// Do not block unrelated edits to an existing legacy assignment.
-	if ($ignoreCRN !== null) {
-		$current = one(
-			$pdo,
-			'SELECT course_ID, time_Slot_ID, time_Slot_ID_2, semester_ID FROM Course_Section WHERE CRN = ?',
-			[$ignoreCRN]
-		);
-		if (
-			$current
-			&& (int) $current['semester_ID'] === $semesterID
-			&& (string) $current['course_ID'] === $courseID
-			&& (int) $current['time_Slot_ID'] === $timeSlotID
-			&& (int) ($current['time_Slot_ID_2'] ?? 0) === (int) ($timeSlotID2 ?? 0)
-		) {
-			return [];
-		}
-	}
-
 	$errors = [];
 	if (in_array('Saturday', $dayNames, true)) {
 		$errors[] = 'Saturday sections are not allowed from Fall 2026 onward.';
@@ -215,15 +195,6 @@ function validate_friday_saturday_schedule_rule(
 		return $errors;
 	}
 
-	$course = one(
-		$pdo,
-		'SELECT course_Credits FROM Course WHERE course_ID = ?',
-		[$courseID]
-	);
-	if (!$course || (int) $course['course_Credits'] !== 4) {
-		return $errors;
-	}
-
 	$meetingMinutes = static function (int $slotID) use ($pdo): int {
 		$periods = all_rows($pdo, 'SELECT p.start_Time,p.end_Time FROM Time_Slot_Period tsp JOIN Period p ON p.period_ID=tsp.period_ID WHERE tsp.time_Slot_ID=?', [$slotID]);
 		return array_sum(array_map(static fn(array $period): int => time_to_minutes((string) $period['end_Time']) - time_to_minutes((string) $period['start_Time']), $periods));
@@ -231,10 +202,7 @@ function validate_friday_saturday_schedule_rule(
 	$firstMinutes = $meetingMinutes($timeSlotID);
 	$secondMinutes = $meetingMinutes((int) $timeSlotID2);
 	if ($firstMinutes !== 100 || $secondMinutes !== 100) {
-		$errors[] = 'Consecutive Friday sessions must each contain 100 meeting minutes.';
-	}
-	if ((int) $course['course_Credits'] === 4 && $firstMinutes + $secondMinutes !== 200) {
-		$errors[] = 'Four-credit Friday sections require exactly 200 meeting minutes from Fall 2026 onward.';
+		$errors[] = 'Friday sections must use two consecutive 100-minute periods (200 minutes total) from Fall 2026 onward.';
 	}
 
 	return $errors;

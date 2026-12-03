@@ -57,13 +57,13 @@ $postMessage = static function (string $type, string $message): void {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 	csrf_verify();
 	$action = (string) ($_POST['action'] ?? '');
-	$view = in_array($action, ['add_availability', 'update_availability', 'toggle_availability'], true)
+	$view = in_array($action, ['add_availability', 'update_availability', 'toggle_availability', 'delete_availability'], true)
 		? 'availability'
 		: 'appointments';
 	$ownTransaction = !$pdo->inTransaction();
 
 	try {
-		if ($action === 'add_availability' || $action === 'update_availability' || $action === 'toggle_availability') {
+		if (in_array($action, ['add_availability', 'update_availability', 'toggle_availability', 'delete_availability'], true)) {
 			$postedSemester = filter_var($_POST['semester_ID'] ?? null, FILTER_VALIDATE_INT);
 			if ($postedSemester === false || !isset($semesterById[(int) $postedSemester]) || (int) $postedSemester !== $semesterID) {
 				throw new RuntimeException('Select Fall 2026 or Spring 2027 before changing availability.');
@@ -193,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 				)->execute([$dayID, $start . ':00', $end . ':00', $availabilityID, $facultyID, $availabilitySemesterID]);
 				audit_log($pdo, 'Update', 'Faculty_Availability', (string) $availabilityID, 'Recurring advising availability updated');
 				$postMessage('success', 'Availability updated. Existing appointments remain unchanged.');
-			} else {
+			} elseif ($action === 'toggle_availability') {
 				$availabilityID = filter_var($_POST['availability_id'] ?? null, FILTER_VALIDATE_INT);
 				if (!$availabilityID) {
 					throw new RuntimeException('Invalid availability window.');
@@ -229,6 +229,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 					->execute([$makeActive ? 1 : 0, $availabilityID, $facultyID, $availabilitySemesterID]);
 				audit_log($pdo, 'Update', 'Faculty_Availability', (string) $availabilityID, $makeActive ? 'Recurring availability activated' : 'Recurring availability deactivated; appointments retained');
 				$postMessage('success', $makeActive ? 'Availability activated.' : 'Availability deactivated. Existing appointments were not changed.');
+			} else {
+				$availabilityID = filter_var($_POST['availability_id'] ?? null, FILTER_VALIDATE_INT);
+				if (!$availabilityID) {
+					throw new RuntimeException('Invalid availability window.');
+				}
+				$row = one(
+					$pdo,
+					'SELECT availability_ID, day_ID, start_Time, end_Time FROM Faculty_Availability WHERE availability_ID = ? AND faculty_ID = ? AND semester_ID = ? FOR UPDATE',
+					[$availabilityID, $facultyID, $availabilitySemesterID]
+				);
+				if (!$row) {
+					throw new RuntimeException('Availability window not found.');
+				}
+				$nextTerm = one($pdo, 'SELECT MIN(semester_Start) AS next_Start FROM Semester WHERE semester_Start > ?', [(string) $semesterById[$availabilitySemesterID]['semester_Start']]);
+				$termStart = (string) ($semesterById[$availabilitySemesterID]['semester_Start'] ?? '');
+				$termEnd = (string) ($nextTerm['next_Start'] ?? '');
+				if ($termStart === '' || $termEnd === '') {
+					throw new RuntimeException('This semester has no verified date boundary, so its availability cannot be safely deleted.');
+				}
+				$dependent = one(
+					$pdo,
+					"SELECT aa.appointment_ID
+					 FROM Advising_Appointment aa
+					 JOIN Day d ON d.day_Of_Week = DAYNAME(aa.requested_DateTime)
+					 WHERE aa.faculty_ID = ? AND aa.requested_DateTime >= ? AND aa.requested_DateTime < ?
+					   AND aa.status NOT IN ('Cancelled', 'Denied') AND d.day_ID = ?
+					   AND TIME(aa.requested_DateTime) < ?
+					   AND ADDTIME(TIME(aa.requested_DateTime), '00:30:00') > ?
+					 LIMIT 1 FOR UPDATE",
+					[$facultyID, $termStart, $termEnd, (int) $row['day_ID'], (string) $row['end_Time'], (string) $row['start_Time']]
+				);
+				if ($dependent) {
+					throw new RuntimeException('This availability has an advising appointment in this semester. Keep it or deactivate it; existing appointments are preserved.');
+				}
+				$pdo->prepare('DELETE FROM Faculty_Availability WHERE availability_ID = ? AND faculty_ID = ? AND semester_ID = ?')
+					->execute([$availabilityID, $facultyID, $availabilitySemesterID]);
+				audit_log($pdo, 'Delete', 'Faculty_Availability', (string) $availabilityID, 'Recurring advising availability deleted after appointment dependency check');
+				$postMessage('success', 'Availability deleted.');
 			}
 			if ($ownTransaction) {
 				$pdo->commit();
@@ -495,6 +533,10 @@ flash();
 											<?= csrf_field() ?><input type="hidden" name="action" value="toggle_availability"><input type="hidden" name="availability_id" value="<?= e($window['availability_ID']) ?>"><input type="hidden" name="semester_ID" value="<?= e($semesterID) ?>">
 											<button type="submit" class="fa-button fa-button-small <?= $active ? 'fa-button-danger' : 'fa-button-secondary' ?>"><?= $active ? 'Deactivate' : 'Activate' ?></button>
 										</form>
+						<form method="post" class="fa-inline-form" onsubmit="return confirm('Delete this availability window? The request will be blocked if an appointment depends on it.');">
+							<?= csrf_field() ?><input type="hidden" name="action" value="delete_availability"><input type="hidden" name="availability_id" value="<?= e($window['availability_ID']) ?>"><input type="hidden" name="semester_ID" value="<?= e($semesterID) ?>">
+							<button type="submit" class="fa-button fa-button-small fa-button-danger">Delete</button>
+						</form>
 									</td>
 								</tr>
 							<?php endforeach; ?>
