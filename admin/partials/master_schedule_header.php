@@ -33,13 +33,6 @@ $updatedLabel = $schedule['updated_At'] ?? $schedule['created_At'] ?? null;
 
     <?php if ($isFullAccess && $semesterStartKnown && $schedule !== null): ?>
         <div class="ms-status-actions">
-            <form method="post" onsubmit="return confirm('Publish this schedule? Only a validated, conflict-free schedule can be published.');">
-                <?= csrf_field() ?>
-                <input type="hidden" name="action" value="publish">
-                <input type="hidden" name="semester_id" value="<?= e((string) $semesterID) ?>">
-                <input type="hidden" name="version" value="<?= e((string) $schedule['version']) ?>">
-                <button type="submit" class="btn" <?= $validation['valid'] ? '' : 'disabled' ?>>Publish Schedule</button>
-            </form>
             <form method="post" onsubmit="return confirm('Reopen this schedule for editing?');">
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="reopen">

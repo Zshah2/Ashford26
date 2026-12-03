@@ -463,7 +463,11 @@ CREATE TABLE Audit_Log (
     details TEXT NULL,
     ip_Address VARCHAR(45) NULL,
     created_At TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (actor_User_ID) REFERENCES User(user_ID)
+    archived_At DATETIME NULL,
+    archived_By_User_ID INT NULL,
+    KEY idx_audit_log_archived_created (archived_At, created_At),
+    FOREIGN KEY (actor_User_ID) REFERENCES User(user_ID),
+    FOREIGN KEY (archived_By_User_ID) REFERENCES User(user_ID) ON DELETE SET NULL
 );
 
 -- Per-field change history for user records edited through the admin portal.

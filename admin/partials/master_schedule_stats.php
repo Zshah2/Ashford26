@@ -21,7 +21,7 @@ $issueCount = count($validation['issues']);
         <?php if ($issueCount === 0): ?>
             <div class="alert success">No validation issues: every section has an assigned room and eligible faculty, a valid meeting time, and no schedule conflicts.</div>
         <?php else: ?>
-            <div class="alert error"><?= e((string) $issueCount) ?> issue(s) must be resolved before this schedule can be published.</div>
+            <div class="alert error"><?= e((string) $issueCount) ?> issue(s) found in this schedule review.</div>
             <div class="table-wrap">
                 <table class="ms-issue-table" data-as-ui-ready="1">
                     <thead><tr><th scope="col">CRN</th><th scope="col">Type</th><th scope="col">Issue</th></tr></thead>

@@ -16,7 +16,7 @@ admin_block_direct_include(__FILE__);
 			<p class="dashboard-eyebrow">Compliance</p>
 			<h2>Audit log</h2>
 		</div>
-		<span class="badge">Append-only</span>
+		<span class="badge">Archivable history</span>
 	</div>
 
 	<form method="get" class="filters" style="margin-top: 16px;">
@@ -43,6 +43,13 @@ admin_block_direct_include(__FILE__);
 				<?php endforeach; ?>
 			</select>
 		</div>
+		<div>
+			<label for="include_archived">Archived entries</label>
+			<select name="include_archived" id="include_archived">
+				<option value="0" <?= !$includeArchived ? 'selected' : '' ?>>Hide archived</option>
+				<option value="1" <?= $includeArchived ? 'selected' : '' ?>>Include archived</option>
+			</select>
+		</div>
 
 		<div style="align-self: end;">
 			<button type="submit" class="btn">Filter</button>
@@ -62,6 +69,8 @@ admin_block_direct_include(__FILE__);
 			<th>Action</th>
 			<th>Record</th>
 			<th>Details</th>
+			<th>Status</th>
+			<?php if ($isFullAccess): ?><th>Actions</th><?php endif; ?>
 		</tr>
 
 		<?php foreach ($entries as $entry): ?>
@@ -82,8 +91,31 @@ admin_block_direct_include(__FILE__);
 					<?php endif; ?>
 				</td>
 				<td><?= e($entry['details'] ?? '') ?></td>
+				<td>
+					<?php if ($entry['archived_At'] !== null): ?>
+						Archived <?= e($entry['archived_At']) ?>
+						<?php if (!empty($entry['archived_By_Name'])): ?><br><span class="muted">by <?= e($entry['archived_By_Name']) ?></span><?php endif; ?>
+					<?php else: ?>Active<?php endif; ?>
+				</td>
+				<?php if ($isFullAccess): ?>
+					<td>
+						<?php if ($entry['archived_At'] === null && $entry['action'] !== 'Archive'): ?>
+							<form method="post" action="audit.php" onsubmit="return confirm('Archive this audit entry? It will remain preserved and available under Include archived.');">
+								<?= csrf_field() ?>
+								<input type="hidden" name="action" value="archive">
+								<input type="hidden" name="log_id" value="<?= (int) $entry['log_ID'] ?>">
+								<input type="hidden" name="filter_action" value="<?= e($action) ?>">
+								<input type="hidden" name="filter_entity" value="<?= e($entityType) ?>">
+								<input type="hidden" name="page" value="<?= (int) $page ?>">
+								<input type="hidden" name="include_archived" value="<?= $includeArchived ? '1' : '0' ?>">
+								<button class="btn danger small" type="submit">Archive</button>
+							</form>
+						<?php else: ?><span class="muted">—</span><?php endif; ?>
+					</td>
+				<?php endif; ?>
 			</tr>
 		<?php endforeach; ?>
+		<?php if (!$entries): ?><tr><td colspan="<?= $isFullAccess ? 8 : 7 ?>" class="muted">No audit entries match these filters.</td></tr><?php endif; ?>
 
 	</table>
 
@@ -97,13 +129,13 @@ admin_block_direct_include(__FILE__);
 	</p>
 
 	<?php if ($page > 1): ?>
-		<a class="btn light" href="audit.php?page=<?= e((string) ($page - 1)) ?>&action=<?= e($action) ?>&entity=<?= e($entityType) ?>">
+		<a class="btn light" href="audit.php?<?= e(http_build_query(['page' => $page - 1, 'action' => $action, 'entity' => $entityType, 'include_archived' => $includeArchived ? 1 : null])) ?>">
 			Previous
 		</a>
 	<?php endif; ?>
 
 	<?php if ($page < $totalPages): ?>
-		<a class="btn" href="audit.php?page=<?= e((string) ($page + 1)) ?>&action=<?= e($action) ?>&entity=<?= e($entityType) ?>">
+		<a class="btn" href="audit.php?<?= e(http_build_query(['page' => $page + 1, 'action' => $action, 'entity' => $entityType, 'include_archived' => $includeArchived ? 1 : null])) ?>">
 			Next
 		</a>
 	<?php endif; ?>
