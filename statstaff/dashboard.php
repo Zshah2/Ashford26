@@ -16,7 +16,8 @@ $semesters = all_rows(
 	'SELECT semester_ID, semester_Name, semester_Start, semester_End,
 	        registration_Start, registration_End, drop_Deadline, grade_Deadline
 	 FROM Semester
-	 ORDER BY semester_Start DESC, semester_ID DESC'
+	 WHERE semester_Name IN (\'Fall 2026\', \'Spring 2027\')
+	 ORDER BY CASE semester_Name WHEN \'Fall 2026\' THEN 0 ELSE 1 END, semester_Start'
 );
 $departments = all_rows($pdo, 'SELECT dept_ID, dept_Name FROM Department ORDER BY dept_Name');
 
@@ -25,12 +26,19 @@ $semesterIDs = array_map(static fn(array $row): int => (int) $row['semester_ID']
 if ($semesterID === null || !in_array($semesterID, $semesterIDs, true)) {
 	$semesterID = 0;
 	foreach ($semesters as $semester) {
-		if (stripos((string) $semester['semester_Name'], 'Fall 2026') !== false) {
+		if ((string) $semester['semester_Name'] === 'Fall 2026') {
 			$semesterID = (int) $semester['semester_ID'];
 			break;
 		}
 	}
-	$semesterID = $semesterID ?: ($semesterIDs[0] ?? 0);
+	if ($semesterID === 0) {
+		foreach ($semesters as $semester) {
+			if ((string) $semester['semester_Name'] === 'Spring 2027') {
+				$semesterID = (int) $semester['semester_ID'];
+				break;
+			}
+		}
+	}
 }
 $deptID = get_int('dept');
 $departmentIDs = array_map(static fn(array $row): int => (int) $row['dept_ID'], $departments);
@@ -451,18 +459,59 @@ $graph = static function (string $title, string $description, array $rows, array
 		<?php elseif (!$rows): ?>
 			<p class="stat-state">No matching data for the selected filters.</p>
 		<?php else:
-			$max = 0;
-			foreach ($rows as $row) foreach ($series as $item) $max = max($max, (int) ($row[$item['key']] ?? 0));
-			foreach ($rows as $row): ?>
-				<div class="stat-bar-row">
-					<div class="stat-bar-label" title="<?= e($row['label'] ?? '') ?>"><?= e($row['label'] ?? '') ?></div>
-					<div class="stat-bar-series-list">
-					<?php foreach ($series as $index=>$item): $value=(int)($row[$item['key']]??0); $width=$max>0?min(100,round($value/$max*100,1)):0; ?>
-						<div class="stat-bar-series"><span class="stat-series-label"><?= e($item['label']) ?></span><span class="stat-bar-track" aria-hidden="true"><span class="stat-bar-fill stat-series-<?= $index ?>" style="width:<?= e((string)$width) ?>%"></span></span><strong><?= number_format($value) ?></strong></div>
-					<?php endforeach; ?>
+			$maximum = 0;
+			foreach ($rows as $row) foreach ($series as $item) $maximum = max($maximum, (int) ($row[$item['key']] ?? 0));
+			$axisMaximum = max(4, (int) (ceil($maximum / 4) * 4));
+			$ticks = [];
+			for ($tick = 4; $tick >= 0; $tick--) $ticks[] = ($axisMaximum / 4) * $tick;
+			$minimumItemWidth = count($series) > 1 ? 126 : 100;
+			$chartDescriptionId = 'stat-chart-desc-' . substr(hash('sha256', $title), 0, 10);
+			$chartDescription = $title . '. Vertical bars show counts. ';
+			foreach ($rows as $row) {
+				$chartDescription .= (string) ($row['label'] ?? 'Unlabeled category') . ': ';
+				$chartValues = [];
+				foreach ($series as $item) $chartValues[] = $item['label'] . ' ' . number_format((int) ($row[$item['key']] ?? 0));
+				$chartDescription .= implode(', ', $chartValues) . '. ';
+			}
+			?>
+			<?php if (count($series) > 1): ?>
+				<div class="stat-chart-legend" aria-label="Chart series">
+					<?php foreach ($series as $index => $item): ?><span><i class="stat-chart-legend-mark stat-legend-series-<?= $index ?>" aria-hidden="true"></i><?= e($item['label']) ?></span><?php endforeach; ?>
+				</div>
+			<?php endif; ?>
+			<div class="stat-chart-scroll" role="region" tabindex="0" aria-label="<?= e($title) ?> chart; scroll horizontally to view all categories" aria-describedby="<?= e($chartDescriptionId) ?>">
+				<div class="stat-chart-layout" style="--stat-chart-min-width:<?= 46 + count($rows) * $minimumItemWidth ?>px;--stat-chart-items:<?= count($rows) ?>">
+					<div class="stat-chart-y-axis" aria-hidden="true"><div class="stat-chart-scale">
+						<?php foreach ($ticks as $tick): $position = 100 - (($tick / $axisMaximum) * 100); ?>
+							<span style="top:<?= e((string) $position) ?>%"> <?= e(number_format((int) $tick)) ?></span>
+						<?php endforeach; ?>
+					</div></div>
+					<div class="stat-chart-plot" aria-hidden="true">
+						<div class="stat-chart-gridlines"><?php for ($line = 0; $line <= 4; $line++): ?><span style="top:<?= $line * 25 ?>%"></span><?php endfor; ?></div>
+						<div class="stat-chart-bars">
+							<?php foreach ($rows as $row): ?>
+								<div class="stat-chart-bar-group">
+									<?php foreach ($series as $index => $item):
+										$value = (int) ($row[$item['key']] ?? 0);
+										$height = min(100, ($value / $axisMaximum) * 100);
+									?>
+										<div class="stat-chart-bar-item" style="--stat-bar-height:<?= e((string) $height) ?>%">
+											<strong class="stat-chart-value"><?= number_format($value) ?></strong>
+											<span class="stat-chart-bar stat-series-<?= $index ?>" title="<?= e(($row['label'] ?? '') . ': ' . $item['label'] . ' ' . number_format($value)) ?>"></span>
+										</div>
+									<?php endforeach; ?>
+								</div>
+							<?php endforeach; ?>
+						</div>
+					</div>
+					<div class="stat-chart-x-axis" aria-hidden="true">
+						<?php foreach ($rows as $row): $category = (string) ($row['label'] ?? 'Unlabeled category'); ?>
+							<div title="<?= e($category) ?>"><?= e($category) ?></div>
+						<?php endforeach; ?>
 					</div>
 				</div>
-			<?php endforeach; ?>
+				<p class="stat-sr-only" id="<?= e($chartDescriptionId) ?>"><?= e($chartDescription) ?></p>
+			</div>
 		<?php endif; ?>
 	</article>
 	<?php
@@ -484,7 +533,7 @@ $profileEmail = trim((string) ($_SESSION['email'] ?? ''));
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Institutional Analytics | Ashford University</title>
-	<link rel="stylesheet" href="<?= e(url('assets/css/statstaff-dashboard.css')) ?>">
+	<link rel="stylesheet" href="<?= e(url('assets/css/statstaff-dashboard.css?v=' . (string) filemtime(__DIR__ . '/../assets/css/statstaff-dashboard.css'))) ?>">
 </head>
 <body class="stat-body">
 	<a class="stat-skip" href="#main-content">Skip to analytics</a>
