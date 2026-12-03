@@ -336,6 +336,7 @@ flash();
 .adv-current-actions{display:flex;align-items:center;justify-content:flex-start;gap:8px;white-space:nowrap}
 .adv-current-remove-form{display:flex;align-items:center;margin:0}
 .adv-current-actions .btn.small{display:inline-flex;align-items:center;justify-content:center;height:32px;min-height:32px;padding:0 10px;line-height:1;white-space:nowrap}
+.adv-current-actions .btn.small:hover{transform:none}
 .adv-current-actions .adv-current-remove{border:1px solid #a83232;background:#fff;color:#a83232}
 .adv-current-actions .adv-current-remove:hover{border-color:#8d2525;background:#fff4f4;color:#8d2525;box-shadow:none;transform:none}
 </style>
