@@ -330,6 +330,14 @@ flash();
 .status-unknown{color:#6b7280;font-weight:600}
 .adv-filter-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin:12px 0}
 .adv-filter-row button{min-height:44px}
+.adv-current-table table{min-width:1120px;table-layout:auto}
+.adv-current-table th,.adv-current-table td{padding:8px 10px;line-height:1.25;vertical-align:middle;white-space:nowrap}
+.adv-current-table th:first-child,.adv-current-table td:first-child{min-width:104px}
+.adv-current-actions{display:flex;align-items:center;justify-content:flex-start;gap:8px;white-space:nowrap}
+.adv-current-remove-form{display:flex;align-items:center;margin:0}
+.adv-current-actions .btn.small{display:inline-flex;align-items:center;justify-content:center;height:32px;min-height:32px;padding:0 10px;line-height:1;white-space:nowrap}
+.adv-current-actions .adv-current-remove{border:1px solid #a83232;background:#fff;color:#a83232}
+.adv-current-actions .adv-current-remove:hover{border-color:#8d2525;background:#fff4f4;color:#8d2525;box-shadow:none;transform:none}
 </style>
 <div class="adv-top">
 <section class="card" id="assign-advisee">
@@ -413,7 +421,7 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-<div class="table-wrap">
+<div class="table-wrap adv-current-table">
 
 	<table>
 
@@ -468,17 +476,19 @@ document.addEventListener('DOMContentLoaded', function () {
 				<td><?= e($student['date_Of_Appnt']) ?></td>
 
 				<td>
-					<a class="btn small" href="<?= e(url('faculty/student-information.php?student_id=' . $sid)) ?>">View Student Information</a>
+					<div class="adv-current-actions">
+					<a class="btn small" href="<?= e(url('faculty/student-information.php?student_id=' . $sid)) ?>">View Student</a>
 
-					<form method="post" style="display:inline;">
+					<form method="post" class="adv-current-remove-form">
 						<?= csrf_field() ?>
 						<input type="hidden" name="action" value="remove_advisee">
 						<input type="hidden" name="student_id" value="<?= e($student['student_ID']) ?>">
-						<button type="submit" class="btn danger small"
+						<button type="submit" class="btn small adv-current-remove"
 							onclick="return confirm('Remove this advisee?');">
 							Remove
 						</button>
 					</form>
+					</div>
 
 				</td>
 
