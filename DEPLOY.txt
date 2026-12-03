@@ -1,0 +1,11 @@
+ASHFORD UNIVERSITY — SECURE AWS DEPLOYMENT
+
+The public repository contains application code and schema/migrations only. It does not contain the current student database. The separately supplied compressed SQL export contains private account and academic records; transfer it only over a restricted SSH channel and never place it in the web root or Git.
+
+1. On the AWS host, install PHP 8.1+, PDO MySQL, Apache/Nginx, and MySQL. Create an empty database named ashford_university and a least-privilege application user.
+2. Clone the public application into /var/www/ashford. Configure .env from .env.example with private credentials and set mode 600.
+3. Upload the compressed database export to /tmp over SSH, verify its SHA-256 against the transfer record, and import it into the intended empty database. Never import over an existing production database without a verified backup and explicit migration plan.
+4. Set the web server document root to the application root, disable directory listing, deny HTTP access to .env, database/, and other configuration files, enable HTTPS, and restrict SSH to the deployment source IP.
+5. Run the essential HTTP smoke check against the sign-in page and a role-protected route. Do not run the installer against the imported database.
+
+See the deployment commands supplied with the secure database export for the exact host and key placeholders.

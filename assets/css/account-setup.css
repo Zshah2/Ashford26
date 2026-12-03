@@ -1,0 +1,14 @@
+.account-setup-page { background:#f3f6fa; color:#18314f; font-family:system-ui,sans-serif; }
+.account-setup-wrap { box-sizing:border-box; max-width:480px; margin:8vh auto; padding:24px; }
+.account-setup-card { padding:clamp(20px,5vw,34px); border:1px solid #d5dfeb; border-radius:14px; background:#fff; box-shadow:0 8px 30px rgba(20,40,70,.08); }
+.account-setup-card h1 { margin:0 0 10px; font-size:24px; }
+.account-setup-card p { line-height:1.5; }
+.account-setup-card label { display:block; margin:16px 0 6px; font-weight:650; }
+.account-setup-card input { box-sizing:border-box; width:100%; min-height:46px; padding:10px 12px; border:1px solid #9aadc4; border-radius:8px; font:inherit; }
+.account-setup-card input:focus-visible,.account-setup-card button:focus-visible,.account-setup-card a:focus-visible { outline:3px solid #75a9de; outline-offset:2px; }
+.account-setup-card button { min-height:46px; margin-top:20px; padding:0 18px; border:0; border-radius:8px; background:#1e426a; color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+.account-setup-error,.account-setup-success { padding:12px; border-radius:8px; }
+.account-setup-error { background:#fff0ed; color:#8a241c; }
+.account-setup-success { background:#e8f5ed; color:#176038; }
+.account-setup-hint { color:#52657d; font-size:14px; }
+@media(max-width:520px) { .account-setup-wrap { margin:3vh auto; padding:16px; } }
