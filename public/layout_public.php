@@ -57,6 +57,9 @@ function public_page_start(string $title): void
 		<title><?= e($title) ?> | Ashford University</title>
 		<link rel="stylesheet" href="<?= e(url('assets/css/style.css')) ?>">
 		<link rel="stylesheet" href="<?= e(url('assets/css/public.css')) ?>">
+		<?php if ($title === 'Master Schedule'): ?>
+		<link rel="stylesheet" href="<?= e(url('assets/css/master-schedule-tables.css')) ?>">
+		<?php endif; ?>
 	</head>
 	<body>
 

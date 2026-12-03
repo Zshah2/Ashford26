@@ -1,6 +1,6 @@
 <?php declare(strict_types=1);
 $columns = [
-    'crn'=>'CRN','course_id'=>'Course ID','credits'=>'Credits','course_name'=>'Course Name','section'=>'Section ID',
+    'crn'=>'CRN','course_id'=>'Course ID','credits'=>'Credits','course_name'=>'Course Name','section'=>'Section #',
     'instructor'=>'Instructor','room'=>'Room','days'=>'Days','time'=>'Meeting Time','department'=>'Department',
     'minimum'=>'Minimum Enrollment','available'=>'Available Seats','capacity'=>'Seat Capacity','enrolled'=>'Actual Enrollment',
     'mode'=>'Mode','status'=>'Schedule Status','enrollment_status'=>'Enrollment Status',
@@ -33,7 +33,7 @@ $exportQuery=$_GET; $exportQuery['export']='csv';
       <tr>
         <td class="crn c-crn"><?= e((string)$r['CRN']) ?><button class="fm-copy" type="button" data-copy-crn="<?= e((string)$r['CRN']) ?>" aria-label="Copy CRN <?= e((string)$r['CRN']) ?>" title="Copy CRN"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></td>
         <td class="nowrap c-id"><?= e((string)$r['course_ID']) ?></td><td class="num c-credits"><?= e((string)$r['course_Credits']) ?></td><td class="c-name"><div class="truncate" title="<?= e((string)$r['course_Name']) ?>"><?= e((string)$r['course_Name']) ?></div></td>
-        <td class="num nowrap c-section"><?= e(str_pad((string)$r['section_No'],2,'0',STR_PAD_LEFT)) ?></td><td class="c-instructor"><div class="truncate" title="<?= e((string)$r['faculty_Name']) ?>"><?= e((string)$r['faculty_Name']) ?></div></td>
+        <td class="num nowrap c-section"><?= e((string)$r['section_No']) ?></td><td class="c-instructor"><div class="truncate" title="<?= e((string)$r['faculty_Name']) ?>"><?= e((string)$r['faculty_Name']) ?></div></td>
         <td class="c-room"><div class="truncate" title="<?= e((string)($r['room_Label']??'Unassigned')) ?>"><?= e((string)($r['room_Label']??'Unassigned')) ?></div></td><td class="nowrap c-days"><?= e(implode(', ',array_map(static fn($d)=>substr((string)$d,0,3),$r['days']??[]))) ?></td><td class="nowrap c-time"><?= e($meeting) ?></td>
         <td class="c-dept"><div class="truncate" title="<?= e((string)$r['dept_Name']) ?>"><?= e((string)$r['dept_Name']) ?></div></td><td class="num c-min">5</td><td class="num c-avail"><?= (int)$r['remaining_Seats'] ?></td><td class="num c-cap"><?= (int)$r['maximum_enrollment'] ?></td><td class="num c-enrolled"><?= (int)$r['enrolled'] ?></td><td class="c-mode"><?= e((string)$r['instruction_Mode']) ?></td>
         <td class="c-status"><span class="fm-badge <?= e($statusClass) ?>"><?= e((string)$r['schedule_Status']) ?></span></td><td class="c-enroll-status"><span class="fm-badge <?= e($enrollmentClass) ?>"><?= e((string)$r['enrollment_Status']) ?></span></td>

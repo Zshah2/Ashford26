@@ -143,7 +143,7 @@ demo_schedule_notice($semesterID);
 			</p>
 		</div>
 
-		<div class="table-wrap">
+		<div class="table-wrap public-master-schedule-scroll" role="region" aria-label="Public Master Schedule results; scroll horizontally to view all columns" tabindex="0">
 			<table id="schedule-table">
 				<caption class="visually-hidden">
 					Master course schedule for <?= e($semesterName) ?> with
@@ -154,7 +154,7 @@ demo_schedule_notice($semesterID);
 						<th scope="col">CRN</th>
 						<th scope="col">Course</th>
 						<th scope="col">Title</th>
-						<th scope="col">Section</th>
+						<th scope="col">Section #</th>
 						<th scope="col">Instructor</th>
 						<th scope="col">Meeting time</th>
 						<th scope="col">Location</th>

@@ -16,7 +16,6 @@ function nav_items(string $role): array
                 ['My Schedule', 'schedule.php'],
                 ['Degree Audit', 'degree-audit.php'],
                 ['Unofficial Transcript', 'transcript.php'],
-                ['Attendance History', 'attendance-history.php'],
                 ['Holds', 'holds.php'],
                 ['Advising & Appointments', 'advisor.php'],
                 ['Majors & Minors', 'programs.php'],
@@ -167,6 +166,10 @@ function page_start(
         <!-- ASHFORD_UNIVERSAL_UI_V2: shared enhancements for all authenticated portals -->
         <link rel="stylesheet" href="<?= e(app_base_path() . '/assets/ashford-universal-ui/tables.css') ?>">
         <script defer src="<?= e(app_base_path() . '/assets/ashford-universal-ui/tables.js') ?>"></script>
+
+        <?php if ($active === 'master-schedule.php'): ?>
+        <link rel="stylesheet" href="<?= e(app_base_path() . '/assets/css/master-schedule-tables.css') ?>">
+        <?php endif; ?>
 
     </head>
 

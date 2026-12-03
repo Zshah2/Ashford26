@@ -198,18 +198,25 @@ function drop_window_status(
 ): array {
 	$semester = one(
 		$pdo,
-		'SELECT semester_Start, drop_Deadline FROM Semester WHERE semester_ID = ?',
+		'SELECT semester_Start, registration_Start, drop_Deadline FROM Semester WHERE semester_ID = ?',
 		[$semesterID]
 	);
 	if (!$semester) return [false, 'Semester not found.'];
 	$start = calendar_parse_date($semester['semester_Start'] === null ? null : (string) $semester['semester_Start']);
+	$registrationStartValue = $semester['registration_Start'] === null ? '' : trim((string) $semester['registration_Start']);
+	$registrationStart = $registrationStartValue === ''
+		? $start
+		: calendar_parse_date($registrationStartValue);
 	$deadline = calendar_parse_date($semester['drop_Deadline'] === null ? null : (string) $semester['drop_Deadline']);
-	if (!$start || !$deadline) return [false, 'Dropping is closed because required semester dates are not configured.'];
+	if (!$start || !$registrationStart || !$deadline) return [false, 'Dropping is closed because required semester dates are not configured.'];
 	if ($deadline < $start || $deadline > calendar_four_week_last_date($start)) {
 		return [false, 'Dropping is closed because the configured deadline is outside the four-week period.'];
 	}
+	if ($registrationStart > $deadline) {
+		return [false, 'Dropping is closed because registration opens after the configured drop deadline.'];
+	}
 	$now ??= new DateTimeImmutable('now', calendar_timezone());
-	if ($now < $start) return [false, 'Dropping opens when the semester begins.'];
+	if ($now < $registrationStart) return [false, 'Dropping opens when registration for this semester begins.'];
 	if ($now > $deadline->setTime(23, 59, 59)) return [false, 'The drop deadline for this semester has passed.'];
 	return [true, 'Open'];
 }

@@ -35,7 +35,7 @@ usort($rows, static function(array $a, array $b) use ($field, $direction): int {
 });
 $exportRows = static fn(array $r): array => [
     'CRN'=>$r['CRN'], 'Course ID'=>$r['course_ID'], 'Credits'=>$r['course_Credits'], 'Course Name'=>$r['course_Name'],
-    'Section ID'=>str_pad((string)$r['section_No'],2,'0',STR_PAD_LEFT), 'Instructor'=>$r['faculty_Name'], 'Room'=>$r['room_Label'] ?? 'Unassigned',
+    'Section #'=>$r['section_No'], 'Instructor'=>$r['faculty_Name'], 'Room'=>$r['room_Label'] ?? 'Unassigned',
     'Days'=>implode(', ',$r['days'] ?? []), 'Meeting Time'=>format_time_range($r['start_Time'] ?? null,$r['end_Time'] ?? null),
     'Department'=>$r['dept_Name'], 'Minimum Enrollment'=>5, 'Available Seats'=>$r['remaining_Seats'], 'Seat Capacity'=>$r['maximum_enrollment'],
     'Actual Enrollment'=>$r['enrolled'], 'Mode'=>$r['instruction_Mode'], 'Schedule Status'=>$r['schedule_Status'], 'Enrollment Status'=>$r['enrollment_Status'],

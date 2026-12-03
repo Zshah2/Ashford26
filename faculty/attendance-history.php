@@ -184,6 +184,9 @@ require __DIR__ . '/partials/attendance_tabs.php';
 	.fa-history-filters .btn{min-height:43px;padding:9px 16px;white-space:nowrap}
 	.fa-history-state{padding:14px 16px;border:1px solid var(--history-line);border-radius:9px;background:#f7f9fc;color:#455c76}
 	.fa-history-state.error{border-color:#f0c4c0;background:#fff7f6;color:#873b34}
+	.fa-history-toggle{display:inline-flex;align-items:center;gap:7px;min-height:40px;margin:14px 0 0;padding:8px 13px;border:1px solid #9eb8d3;border-radius:8px;background:#f2f7fc;color:#174875;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+	.fa-history-toggle:hover{background:#e7f0fa}
+	.fa-history-toggle:focus-visible{outline:3px solid #79a9dc;outline-offset:2px}
 	.fa-history-status{margin:0 0 12px;color:#526882;font-size:13px}
 	.fa-history-status strong{color:#183e68}
 	.fa-history-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
@@ -287,6 +290,8 @@ require __DIR__ . '/partials/attendance_tabs.php';
 			</div>
 			<p class="fa-history-footnote">Rate = (Present + Late) ÷ (Present + Absent + Late). Not Recorded and legacy Excused entries are excluded.</p>
 			<p class="fa-history-status" role="status">Previous sessions are permanently read only. Missing attendance is shown as Not Recorded and is never treated as Absent.</p>
+			<button class="fa-history-toggle" type="button" aria-expanded="false" aria-controls="attendance-records">Show Attendance Records</button>
+			<div id="attendance-records" hidden>
 
 			<h2 class="fa-history-section-title">Selected meeting: <?= $selectedDate ? e((new DateTimeImmutable($selectedDate, new DateTimeZone('America/New_York')))->format('l, F j, Y')) : 'None' ?></h2>
 			<div class="fa-history-metrics" aria-label="Selected meeting totals">
@@ -328,9 +333,22 @@ require __DIR__ . '/partials/attendance_tabs.php';
 					</tbody></table>
 				</div>
 			<?php endif; ?>
+			</div>
 		<?php endif; ?>
 	<?php endif; ?>
 </main>
 <link rel="stylesheet" href="<?= e(url('assets/ashford-enhancements/enhancements.css')) ?>">
 <script defer src="<?= e(url('assets/ashford-enhancements/enhancements.js')) ?>"></script>
+<script>
+document.querySelectorAll('.fa-history-toggle[aria-controls="attendance-records"]').forEach((button) => {
+	button.addEventListener('click', () => {
+		const records = document.getElementById(button.getAttribute('aria-controls'));
+		if (!records) return;
+		const show = records.hidden;
+		records.hidden = !show;
+		button.setAttribute('aria-expanded', show ? 'true' : 'false');
+		button.textContent = show ? 'Hide Attendance Records' : 'Show Attendance Records';
+	});
+});
+</script>
 <?php page_end(); ?>

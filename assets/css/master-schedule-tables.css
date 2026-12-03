@@ -1,0 +1,155 @@
+/* Shared readability and horizontal-scroll behavior for Master Schedules. */
+.st-ms .st-ms-scroll,
+.fm .fm-scroll,
+.ss-ms .ss-scroll,
+.admin-portal-shell .admin-course-sections-scroll,
+.public-master-schedule-scroll {
+	width: 100%;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-y: auto;
+	overscroll-behavior-x: contain;
+	-webkit-overflow-scrolling: touch;
+}
+
+.st-ms .st-ms-table,
+.fm .fm-table,
+.ss-ms .ss-table,
+.admin-portal-shell .admin-course-sections-table,
+.public-master-schedule-scroll #schedule-table {
+	width: max-content;
+	min-width: 1800px;
+	max-width: none;
+	table-layout: auto;
+	border-collapse: separate;
+	border-spacing: 0;
+}
+
+.st-ms .st-ms-table th,
+.st-ms .st-ms-table td,
+.fm .fm-table th,
+.fm .fm-table td,
+.ss-ms .ss-table th,
+.ss-ms .ss-table td,
+.admin-portal-shell .admin-course-sections-table th,
+.admin-portal-shell .admin-course-sections-table td,
+.public-master-schedule-scroll #schedule-table th,
+.public-master-schedule-scroll #schedule-table td {
+	box-sizing: border-box;
+	padding: 10px 12px;
+	vertical-align: middle;
+	white-space: normal;
+	line-height: 1.35;
+	overflow-wrap: anywhere;
+}
+
+.st-ms .st-ms-table .truncate,
+.fm .fm-table .truncate,
+.ss-ms .ss-table .ss-truncate,
+.admin-portal-shell .admin-course-sections-table .ms-course-name,
+.admin-portal-shell .admin-course-sections-table .ms-instructor {
+	width: auto;
+	max-width: none;
+	white-space: normal;
+	overflow: visible;
+	text-overflow: clip;
+	word-break: normal;
+	overflow-wrap: anywhere;
+}
+
+.st-ms .st-ms-table .c-crn,
+.fm .fm-table .c-crn,
+.ss-ms .ss-table .w-crn { min-width: 95px; }
+.st-ms .st-ms-table .c-id,
+.fm .fm-table .c-id,
+.ss-ms .ss-table .w-id { min-width: 110px; }
+.st-ms .st-ms-table .c-credits,
+.fm .fm-table .c-credits,
+.ss-ms .ss-table .w-credit { min-width: 72px; }
+.st-ms .st-ms-table .c-name,
+.fm .fm-table .c-name,
+.ss-ms .ss-table .w-name { min-width: 230px; }
+.st-ms .st-ms-table .c-section,
+.fm .fm-table .c-section,
+.ss-ms .ss-table .w-section { min-width: 88px; }
+.st-ms .st-ms-table .c-instructor,
+.fm .fm-table .c-instructor,
+.ss-ms .ss-table .w-instructor { min-width: 175px; }
+.st-ms .st-ms-table .c-room,
+.fm .fm-table .c-room,
+.ss-ms .ss-table .w-room { min-width: 140px; }
+.st-ms .st-ms-table .c-days,
+.fm .fm-table .c-days,
+.ss-ms .ss-table .w-days { min-width: 105px; }
+.st-ms .st-ms-table .c-time,
+.fm .fm-table .c-time,
+.ss-ms .ss-table .w-time { min-width: 155px; }
+.st-ms .st-ms-table .c-dept,
+.fm .fm-table .c-dept,
+.ss-ms .ss-table .w-dept { min-width: 160px; }
+.st-ms .st-ms-table .c-min,
+.st-ms .st-ms-table .c-avail,
+.st-ms .st-ms-table .c-cap,
+.st-ms .st-ms-table .c-enrolled,
+.fm .fm-table .c-min,
+.fm .fm-table .c-avail,
+.fm .fm-table .c-cap,
+.fm .fm-table .c-enrolled,
+.ss-ms .ss-table .w-count { min-width: 108px; }
+.st-ms .st-ms-table .c-mode,
+.fm .fm-table .c-mode,
+.ss-ms .ss-table .w-mode { min-width: 105px; }
+.st-ms .st-ms-table .c-status,
+.fm .fm-table .c-status,
+.ss-ms .ss-table .w-status { min-width: 125px; }
+.st-ms .st-ms-table .c-enroll-status,
+.fm .fm-table .c-enroll-status,
+.ss-ms .ss-table .w-enroll-status { min-width: 150px; }
+
+.admin-portal-shell .admin-course-sections-table { min-width: 2000px; }
+.admin-portal-shell .admin-course-sections-table .sort-crn { min-width: 100px; }
+.admin-portal-shell .admin-course-sections-table .sort-course_id { min-width: 115px; }
+.admin-portal-shell .admin-course-sections-table .sort-credits { min-width: 76px; }
+.admin-portal-shell .admin-course-sections-table .sort-course_name { min-width: 230px; }
+.admin-portal-shell .admin-course-sections-table .sort-section { min-width: 88px; }
+.admin-portal-shell .admin-course-sections-table .sort-instructor { min-width: 175px; }
+.admin-portal-shell .admin-course-sections-table .sort-room { min-width: 145px; }
+.admin-portal-shell .admin-course-sections-table .sort-days { min-width: 105px; }
+.admin-portal-shell .admin-course-sections-table .sort-time { min-width: 155px; }
+.admin-portal-shell .admin-course-sections-table .sort-department { min-width: 160px; }
+.admin-portal-shell .admin-course-sections-table .sort-minimum,
+.admin-portal-shell .admin-course-sections-table .sort-available,
+.admin-portal-shell .admin-course-sections-table .sort-capacity,
+.admin-portal-shell .admin-course-sections-table .sort-enrolled { min-width: 108px; }
+.admin-portal-shell .admin-course-sections-table .sort-mode { min-width: 105px; }
+.admin-portal-shell .admin-course-sections-table .sort-status { min-width: 125px; }
+.admin-portal-shell .admin-course-sections-table .sort-enrollment_status { min-width: 150px; }
+.admin-portal-shell .admin-course-sections-table .ms-crn-cell { min-width: 112px; }
+
+.public-master-schedule-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
+.public-master-schedule-scroll #schedule-table th,
+.public-master-schedule-scroll #schedule-table td { min-width: 105px; }
+.public-master-schedule-scroll #schedule-table th:nth-child(3),
+.public-master-schedule-scroll #schedule-table td:nth-child(3) { min-width: 240px; }
+.public-master-schedule-scroll #schedule-table th:nth-child(6),
+.public-master-schedule-scroll #schedule-table td:nth-child(6) { min-width: 170px; }
+.public-master-schedule-scroll #schedule-table th:nth-child(7),
+.public-master-schedule-scroll #schedule-table td:nth-child(7) { min-width: 180px; }
+
+@media (max-width: 640px) {
+	.st-ms .st-ms-table,
+	.fm .fm-table,
+	.ss-ms .ss-table,
+	.admin-portal-shell .admin-course-sections-table,
+	.public-master-schedule-scroll #schedule-table { min-width: 1750px; }
+	.st-ms .st-ms-table th,
+	.st-ms .st-ms-table td,
+	.fm .fm-table th,
+	.fm .fm-table td,
+	.ss-ms .ss-table th,
+	.ss-ms .ss-table td,
+	.admin-portal-shell .admin-course-sections-table th,
+	.admin-portal-shell .admin-course-sections-table td,
+	.public-master-schedule-scroll #schedule-table th,
+	.public-master-schedule-scroll #schedule-table td { padding: 9px 10px; }
+}

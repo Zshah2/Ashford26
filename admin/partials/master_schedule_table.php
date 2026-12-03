@@ -9,14 +9,14 @@ $firstRecord = $totalRows === 0 ? 0 : (($page - 1) * $perPage) + 1;
 $lastRecord = min($page * $perPage, $totalRows);
 $scheduleSortLabels = [
     'crn' => 'CRN', 'course_id' => 'Course ID', 'credits' => 'Credits', 'course_name' => 'Course Name',
-    'section' => 'Section ID', 'instructor' => 'Instructor', 'room' => 'Room', 'days' => 'Days',
+    'section' => 'Section #', 'instructor' => 'Instructor', 'room' => 'Room', 'days' => 'Days',
     'time' => 'Meeting Time', 'department' => 'Department', 'minimum' => 'Minimum Enrollment',
     'available' => 'Available Seats', 'capacity' => 'Seat Capacity', 'enrolled' => 'Actual Enrollment',
     'mode' => 'Mode', 'status' => 'Schedule Status', 'enrollment_status' => 'Enrollment Status',
 ];
 $scheduleColumns = [
     ['crn', 'CRN'], ['course_id', 'Course ID'], ['credits', 'Credits'], ['course_name', 'Course Name'],
-    ['section', 'Section ID'], ['instructor', 'Instructor'], ['room', 'Room'], ['days', 'Days'],
+    ['section', 'Section #'], ['instructor', 'Instructor'], ['room', 'Room'], ['days', 'Days'],
     ['time', 'Meeting Time'], ['department', 'Department'], ['minimum', 'Minimum Enrollment'],
     ['available', 'Available Seats'], ['capacity', 'Seat Capacity'], ['enrolled', 'Actual Enrollment'],
     ['mode', 'Mode'], ['status', 'Schedule Status'], ['enrollment_status', 'Enrollment Status'],
@@ -58,7 +58,7 @@ $buildScheduleUrl = static function (array $changes = []): string {
                         <td><button type="button" class="ash-course-prereq-link" data-course-prereq="<?= e((string) $row['course_ID']) ?>" aria-label="View prerequisites for <?= e((string) $row['course_ID']) ?>"><?= e((string) $row['course_ID']) ?></button></td>
                         <td class="ms-numeric"><?= e((string) ($row['course_Credits'] ?? '—')) ?></td>
                         <td class="ms-course-name" title="<?= e((string) $row['course_Name']) ?>"><?= e((string) $row['course_Name']) ?></td>
-                        <td class="ms-nowrap"><?= e(str_pad((string) $row['section_No'], 2, '0', STR_PAD_LEFT)) ?></td>
+                        <td class="ms-nowrap"><?= e((string) $row['section_No']) ?></td>
                         <td class="ms-instructor" title="<?= e((string) $row['faculty_Name']) ?>"><?= e((string) $row['faculty_Name']) ?></td>
                         <td class="ms-nowrap" title="<?= e($roomText) ?>"><?= e($roomText) ?></td>
                         <td class="ms-nowrap"><?= e(implode(', ', array_map(static fn(string $day): string => substr($day, 0, 3), $row['days'] ?? []))) ?></td>

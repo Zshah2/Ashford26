@@ -98,13 +98,13 @@ usort($rows, static function (array $a, array $b) use ($field, $sort, $direction
 
 if (get_str('export', 10) === 'csv') {
 	$exportHeaders = [
-		'CRN', 'Course ID', 'Credits', 'Course Name', 'Section ID', 'Instructor', 'Room', 'Days',
+		'CRN', 'Course ID', 'Credits', 'Course Name', 'Section #', 'Instructor', 'Room', 'Days',
 		'Meeting Time', 'Department', 'Minimum Enrollment', 'Available Seats', 'Seat Capacity',
 		'Actual Enrollment', 'Mode', 'Schedule Status', 'Enrollment Status',
 	];
 	$exportRows = array_map(static fn(array $row): array => [
 		'CRN' => $row['CRN'], 'Course ID' => $row['course_ID'], 'Credits' => $row['course_Credits'],
-		'Course Name' => $row['course_Name'], 'Section ID' => str_pad((string)$row['section_No'], 2, '0', STR_PAD_LEFT),
+		'Course Name' => $row['course_Name'], 'Section #' => $row['section_No'],
 		'Instructor' => $row['faculty_Name'], 'Room' => $row['room_Label'] ?? 'Unassigned',
 		'Days' => implode(', ', $row['days'] ?? []),
 		'Meeting Time' => (string) ($row['meeting_Label'] ?? '') ?: format_time_range($row['start_Time'] ?? null, $row['end_Time'] ?? null),
