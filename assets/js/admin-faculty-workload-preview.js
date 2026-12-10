@@ -2,7 +2,6 @@
   'use strict';
 
   const data = window.ashfordFacultyWorkloadData || {};
-  const workloads = data.workloads || {};
   const creditsByCourse = data.courseCredits || {};
   const threshold = Number(data.threshold) || 12;
 
@@ -12,7 +11,7 @@
     return Number.isFinite(number) && number >= 0 ? number : null;
   }
 
-  function workloadFor(facultyId, semesterId) {
+  function workloadFor(workloads, facultyId, semesterId) {
     const faculty = workloads[String(facultyId)];
     if (!faculty) return null;
     return faculty[String(semesterId)] || faculty;
@@ -24,6 +23,9 @@
     const semester = form.querySelector('[name="semester_id"]');
     const course = form.querySelector('[name="course_id"]');
     if (!panel || !faculty || !semester) return;
+    const workloads = form.id === 'ashford-create-section-form'
+      ? (window.ashfordCreateSectionData?.workloads || {})
+      : (data.workloads || window.ashfordSectionEditData?.facultyWorkloads || {});
 
     const field = name => panel.querySelector('[data-workload-' + name + ']');
     const values = panel.querySelector('[data-workload-values]');
@@ -54,7 +56,7 @@
       const storedType = option && option.dataset.recordedType
         ? option.dataset.recordedType
         : 'Unknown';
-      const load = facultyId && semesterId ? workloadFor(facultyId, semesterId) : null;
+      const load = facultyId && semesterId ? workloadFor(workloads, facultyId, semesterId) : null;
 
       notice.hidden = true;
       notice.textContent = '';

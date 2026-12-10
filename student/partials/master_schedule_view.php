@@ -1,6 +1,6 @@
 <?php declare(strict_types=1); ?>
 <?php
-$columns=['crn'=>'CRN','course_id'=>'Course ID','credits'=>'Credits','course_name'=>'Course Name','section'=>'Section #','instructor'=>'Instructor','room'=>'Room','days'=>'Days','time'=>'Meeting Time','department'=>'Department','minimum'=>'Minimum Enrollment','available'=>'Available Seats','capacity'=>'Seat Capacity','enrolled'=>'Actual Enrollment','mode'=>'Mode','status'=>'Schedule Status','enrollment_status'=>'Enrollment Status'];
+$columns=['crn'=>'CRN','course_id'=>'Course ID','credits'=>'Credits','course_name'=>'Course Name','section'=>'Section #','instructor'=>'Instructor','building'=>'Building','room'=>'Room','days'=>'Days','time'=>'Meeting Time','department'=>'Department','minimum'=>'Minimum Enrollment','available'=>'Available Seats','capacity'=>'Seat Capacity','enrolled'=>'Actual Enrollment','mode'=>'Mode','status'=>'Schedule Status','enrollment_status'=>'Enrollment Status'];
 $sortUrl=static function(string $key) use($sort,$direction):string{$q=$_GET;$q['sort']=$key;$q['direction']=($sort===$key&&$direction==='asc')?'desc':'asc';$q['page']=1;return 'master-schedule.php?'.http_build_query($q);};
 $exportQuery=$_GET;$exportQuery['export']='csv';
 ?>
@@ -17,9 +17,9 @@ $exportQuery=$_GET;$exportQuery['export']='csv';
     <div class="st-ms-actions"><button class="st-ms-btn" type="submit">Search</button><a class="st-ms-btn light" href="master-schedule.php">Reset</a><a class="st-ms-btn light" href="master-schedule.php?<?= e(http_build_query($exportQuery)) ?>">Export CSV</a></div>
   </form></section>
   <section class="st-ms-card" aria-labelledby="st-ms-title"><header class="st-ms-heading"><h2 id="st-ms-title">Course Sections · <?= e($semesterName) ?></h2><span class="st-ms-count"><?= number_format($totalSections) ?> sections</span></header>
-  <div class="st-ms-scroll" role="region" aria-label="Master Schedule results; scroll horizontally to view all columns" tabindex="0"><table class="st-ms-table"><caption class="visually-hidden">Course sections, instructors, rooms, times, enrollment, and status</caption><thead><tr><?php foreach($columns as $key=>$label): $colClass=match($key){'crn'=>'crn','course_id'=>'id','credits'=>'credits','course_name'=>'name','section'=>'section','instructor'=>'instructor','room'=>'room','days'=>'days','time'=>'time','department'=>'dept','minimum'=>'min','available'=>'avail','capacity'=>'cap','enrolled'=>'enrolled','mode'=>'mode','status'=>'status',default=>'enroll-status'};$arrow=$sort===$key?($direction==='asc'?'↑':'↓'):'↕'; ?><th class="c-<?= e($colClass) ?>" scope="col"><a href="<?= e($sortUrl($key)) ?>"><?= e($label) ?> <span aria-hidden="true"><?= $arrow ?></span></a></th><?php endforeach; ?></tr></thead><tbody>
-  <?php if(!$sections): ?><tr><td class="st-ms-empty" colspan="17">No sections match the selected filters.</td></tr><?php else: foreach($sections as $section): $meeting=(string)($section['meeting_Label']??format_time_range($section['start_Time']??null,$section['end_Time']??null));$statusClass=strtolower(str_replace(' ','-',(string)$section['schedule_Status']));$enrollmentClass=strtolower(str_replace(' ','-',(string)$section['enrollment_Status'])); ?>
-  <tr><td class="crn c-crn"><a href="course-details.php?crn=<?= (int)$section['CRN'] ?>"><?= e((string)$section['CRN']) ?></a></td><td class="c-id nowrap"><button type="button" class="code ash-course-trigger" data-course-id="<?= e((string)$section['course_ID']) ?>" aria-haspopup="dialog" title="View course details and prerequisites"><?= e((string)$section['course_ID']) ?></button></td><td class="num c-credits"><?= e((string)$section['course_Credits']) ?></td><td class="c-name"><div class="truncate" title="<?= e((string)$section['course_Name']) ?>"><?= e((string)$section['course_Name']) ?></div></td><td class="num nowrap c-section"><?= e((string)$section['section_No']) ?></td><td class="c-instructor"><div class="truncate" title="<?= e((string)$section['faculty_Name']) ?>"><?= e((string)$section['faculty_Name']) ?></div></td><td class="c-room"><div class="truncate" title="<?= e((string)($section['room_Label']??'Unassigned')) ?>"><?= e((string)($section['room_Label']??'Unassigned')) ?></div></td><td class="nowrap c-days"><?= e(implode(', ',array_map(static fn($d)=>substr((string)$d,0,3),$section['days']??[]))) ?></td><td class="nowrap c-time"><?= e($meeting) ?></td><td class="c-dept"><div class="truncate" title="<?= e((string)$section['dept_Name']) ?>"><?= e((string)$section['dept_Name']) ?></div></td><td class="num c-min">5</td><td class="num c-avail"><?= (int)$section['remaining_Seats'] ?></td><td class="num c-cap"><?= (int)$section['maximum_enrollment'] ?></td><td class="num c-enrolled"><?= (int)$section['enrolled'] ?></td><td class="c-mode"><?= e((string)$section['instruction_Mode']) ?></td><td class="c-status"><span class="st-ms-badge <?= e($statusClass) ?>"><?= e((string)$section['schedule_Status']) ?></span></td><td class="c-enroll-status"><span class="st-ms-badge <?= e($enrollmentClass) ?>"><?= e((string)$section['enrollment_Status']) ?></span></td></tr>
+  <div class="st-ms-scroll" role="region" aria-label="Master Schedule results; scroll horizontally to view all columns" tabindex="0"><table class="st-ms-table" data-as-ui-ready="1" data-ashford-enhanced="1"><caption class="visually-hidden">Course sections, instructors, rooms, times, enrollment, and status</caption><thead><tr><?php foreach($columns as $key=>$label): $colClass=match($key){'crn'=>'crn','course_id'=>'id','credits'=>'credits','course_name'=>'name','section'=>'section','instructor'=>'instructor','building'=>'building','room'=>'room','days'=>'days','time'=>'time','department'=>'dept','minimum'=>'min','available'=>'avail','capacity'=>'cap','enrolled'=>'enrolled','mode'=>'mode','status'=>'status',default=>'enroll-status'};$arrow=$sort===$key?($direction==='asc'?'↑':'↓'):'↕'; ?><th class="c-<?= e($colClass) ?>" scope="col"><?php if ($key === "building"): ?><?= e($label) ?><?php else: ?><a href="<?= e($sortUrl($key)) ?>"><?= e($label) ?> <span aria-hidden="true"><?= $arrow ?></span></a><?php endif; ?></th><?php endforeach; ?></tr></thead><tbody>
+  <?php if(!$sections): ?><tr><td class="st-ms-empty" colspan="18">No sections match the selected filters.</td></tr><?php else: foreach($sections as $section): $meeting=(string)($section['meeting_Label']??format_time_range($section['start_Time']??null,$section['end_Time']??null));$statusClass=strtolower(str_replace(' ','-',(string)$section['schedule_Status']));$enrollmentClass=strtolower(str_replace(' ','-',(string)$section['enrollment_Status'])); ?>
+  <tr><td class="crn c-crn"><a href="course-details.php?crn=<?= (int)$section['CRN'] ?>"><?= e((string)$section['CRN']) ?></a></td><td class="c-id nowrap"><button type="button" class="code ash-course-trigger" data-course-id="<?= e((string)$section['course_ID']) ?>" aria-haspopup="dialog" title="View course details and prerequisites"><?= e((string)$section['course_ID']) ?></button></td><td class="num c-credits"><?= e((string)$section['course_Credits']) ?></td><td class="c-name"><div class="truncate" title="<?= e((string)$section['course_Name']) ?>"><?= e((string)$section['course_Name']) ?></div></td><td class="num nowrap c-section"><?= e((string)$section['section_No']) ?></td><td class="c-instructor"><div class="truncate" title="<?= e((string)$section['faculty_Name']) ?>"><?= e((string)$section['faculty_Name']) ?></div></td><td class="c-building"><?= e((string)($section['building_Name']??'Unassigned')) ?></td><td class="c-room"><?= e((string)($section['room_Number']??'—')) ?></td><td class="nowrap c-days"><?= e(implode(' / ',$section['days']??[])) ?></td><td class="nowrap c-time"><?= e(implode(' + ', array_map(static fn(array $m): string => (count($section['meeting_Intervals'] ?? []) > 1 ? implode(' / ', $m['days'] ?? []) . ': ' : '') . format_time_range($m['start_Time'], $m['end_Time']), $section['meeting_Intervals'] ?? [])) ?: '—') ?></td><td class="c-dept"><div class="truncate" title="<?= e((string)$section['dept_Name']) ?>"><?= e((string)$section['dept_Name']) ?></div></td><td class="num c-min">5</td><td class="num c-avail"><?= (int)$section['remaining_Seats'] ?></td><td class="num c-cap"><?= (int)$section['maximum_enrollment'] ?></td><td class="num c-enrolled"><?= (int)$section['enrolled'] ?></td><td class="c-mode"><?= e((string)$section['instruction_Mode']) ?></td><td class="c-status"><span class="st-ms-badge <?= e($statusClass) ?>"><?= e((string)$section['schedule_Status']) ?></span></td><td class="c-enroll-status"><span class="st-ms-badge <?= e($enrollmentClass) ?>"><?= e((string)$section['enrollment_Status']) ?></span></td></tr>
   <?php endforeach; endif; ?></tbody></table></div>
   <footer class="st-ms-footer"><span>Showing <?= $totalSections ? (($pageNumber-1)*$perPage+1) : 0 ?>–<?= min($pageNumber*$perPage,$totalSections) ?> of <?= (int)$totalSections ?> sections</span><span>Page <?= (int)$pageNumber ?> of <?= (int)$totalPages ?></span><?php if($totalPages>1): ?><nav class="st-ms-pager" aria-label="Master Schedule pages"><?php if($pageNumber>1): ?><a href="<?= e($pageUrl($pageNumber-1)) ?>">Previous</a><?php endif; ?><?php if($pageNumber<$totalPages): ?><a href="<?= e($pageUrl($pageNumber+1)) ?>">Next</a><?php endif; ?></nav><?php endif; ?></footer>
   </section>
@@ -103,3 +103,175 @@ $exportQuery=$_GET;$exportQuery['export']='csv';
   dialog.addEventListener('click', function (event) { if (event.target === dialog) dialog.close(); });
 })();
 </script>
+
+
+
+
+
+<style id="ashford-ms-final-spacing">
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table) {
+    width: 100% !important;
+    min-width: 1550px !important;
+    table-layout: auto !important;
+    border-collapse: collapse !important;
+    font-size: 12px !important;
+}
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table) th,
+:is(.st-ms-table,.fm-table,.ms-schedule-table) td {
+    padding: 4px 6px !important;
+    line-height: 1.15 !important;
+    vertical-align: middle !important;
+    letter-spacing: normal !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+}
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table) th {
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    text-transform: none !important;
+    white-space: nowrap !important;
+    height: 32px !important;
+}
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table) th a {
+    white-space: nowrap !important;
+    letter-spacing: normal !important;
+}
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table) tbody tr {
+    height: 32px !important;
+}
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table) th::before,
+:is(.st-ms-table,.fm-table,.ms-schedule-table) th::after,
+:is(.st-ms-table,.fm-table,.ms-schedule-table) th a::after {
+    content: none !important;
+    display: none !important;
+}
+
+/* CRN */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-crn,.sort-crn) {
+    width: 66px !important;
+    white-space: nowrap !important;
+}
+
+/* Course ID */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-id,.sort-course_id) {
+    width: 85px !important;
+    white-space: nowrap !important;
+}
+
+/* Course name */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-name,.sort-course_name) {
+    min-width: 150px !important;
+    white-space: normal !important;
+}
+
+/* Credits and section */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-credits,.c-section,.sort-credits,.sort-section) {
+    width: 65px !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+}
+
+/* Instructor */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-instructor,.sort-instructor) {
+    min-width: 110px !important;
+}
+
+/* Building */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-building,.sort-building,.ms-building) {
+    min-width: 140px !important;
+    max-width: 195px !important;
+    white-space: normal !important;
+}
+
+/* Room */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-room,.sort-room,.ms-room) {
+    width: 55px !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+}
+
+/* Days */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-days,.sort-days) {
+    min-width: 125px !important;
+    white-space: normal !important;
+}
+
+/* Meeting time */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.c-time,.sort-time) {
+    min-width: 140px !important;
+    white-space: nowrap !important;
+}
+
+/* Preserve complete names */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+.truncate {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}
+
+/* Remove copy controls */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.as-copy-crn,.fm-copy,.ms-copy-crn,[data-copy-crn]) {
+    display: none !important;
+}
+
+/* Hide visual caption while retaining accessibility */
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+caption.visually-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+}
+
+/* Scroll only inside the schedule container */
+.st-ms-scroll,
+.fm-scroll,
+.ms-table-scroll {
+    max-width: 100% !important;
+    overflow-x: auto !important;
+}
+
+.st-ms-toolbar,
+.fm-toolbar {
+    gap: 8px !important;
+    padding: 10px 12px !important;
+}
+
+.st-ms-heading,
+.fm-heading {
+    padding: 9px 12px !important;
+}
+
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table) th {
+    padding: 5px 6px !important;
+    font-size: 11px !important;
+}
+
+:is(.st-ms-table,.fm-table,.ms-schedule-table)
+:is(.st-ms-badge,.fm-badge,.ms-badge) {
+    padding: 2px 5px !important;
+    font-size: 10px !important;
+    line-height: 1.1 !important;
+}
+</style>

@@ -5,6 +5,49 @@ window.__ashfordUsersAjaxInstalled = true;
 const root = () => document.getElementById('users-workspace');
 let activeTab = 'search';
 let requestSequence = 0;
+// ASHFORD_LIVE_SEARCH_V2
+let searchTimer;
+
+document.addEventListener('input', function(e) {
+    if (e.target.id !== 'users-search') return;
+
+    clearTimeout(searchTimer);
+    requestSequence++;
+
+    const input = e.target;
+
+    searchTimer = setTimeout(async function() {
+        if (!input.isConnected || activeTab !== 'search') return;
+
+        const form = input.closest('form');
+        const url = new URL(form.action, location.href);
+
+        url.search = new URLSearchParams(
+            new FormData(form)
+        ).toString();
+
+        url.searchParams.delete('page');
+        url.searchParams.delete('edit');
+
+        await load(url.href, {
+            tab: 'search',
+            replace: true,
+            preserveSearchFocus: true
+        });
+
+    }, 300);
+});
+
+document.addEventListener('submit', function() {
+    clearTimeout(searchTimer);
+}, true);
+
+document.addEventListener('click', function(e) {
+    if (e.target.closest('a, button')) {
+        clearTimeout(searchTimer);
+    }
+}, true);
+
 function switchTab(name) {
   const w = root(); if (!w) return;
   if (!w.querySelector('[data-users-tab="' + name + '"]')) name = 'search';
@@ -46,8 +89,39 @@ async function load(url, opts={}) {
     const {doc,next} = await fetchPage(url);
     if (seq !== requestSequence) return;
     const message = flash(doc);
-    old.replaceWith(next);
-    switchTab(opts.tab || 'search'); roleFields();
+
+
+const searchField = opts.preserveSearchFocus
+    ? old.querySelector('#users-search')
+    : null;
+
+const searchFocused = searchField &&
+    document.activeElement === searchField;
+
+const rawSearchValue = searchField
+    ? searchField.value
+    : '';
+
+old.replaceWith(next);
+
+if (searchField) {
+    const newField = next.querySelector('#users-search');
+
+    if (newField) {
+        newField.replaceWith(searchField);
+        searchField.value = rawSearchValue;
+
+        if (searchFocused) {
+            searchField.focus({preventScroll: true});
+            searchField.setSelectionRange(
+                rawSearchValue.length,
+                rawSearchValue.length
+            );
+        }
+    }
+}
+
+switchTab(opts.tab || 'search'); roleFields();
     if (opts.openEdit) showDialog();
     const embedded = next.querySelector('.alert.error');
     if (embedded) notify(embedded.textContent.trim(), true);
@@ -101,7 +175,7 @@ document.addEventListener('submit', async e => {
   const w = root(), form = e.target;
   if (!w || !w.contains(form)) return;
   const data = new FormData(form), action = data.get('action');
-  if (action === 'add_hold' || action === 'remove_hold') return; // Native POST preserves hold action redirects and flash messages.
+  if (action === 'create' || action === 'add_hold' || action === 'remove_hold') return; // Native POST preserves create/hold redirects and feedback.
   e.preventDefault();
   if (action === 'unlock' && !confirm('Unlock this account?')) return;
 

@@ -11,7 +11,7 @@ require_once __DIR__ . '/attendance-window.php';
 require_once __DIR__ . '/attendance-support.php';
 
 $facultyID = (int) $_SESSION['user_id'];
-$semesterOptions = faculty_attendance_semesters($pdo);
+$semesterOptions = faculty_attendance_semesters($pdo, $facultyID);
 $semesterId = faculty_attendance_selected_semester(
     $semesterOptions,
     $_GET['semester_ID'] ?? null
@@ -27,7 +27,10 @@ $today = new DateTimeImmutable('today', new DateTimeZone('America/New_York'));
 $weekStart = $today->modify('Monday this week');
 $weekEnd = $weekStart->modify('+6 days');
 
-$sections = faculty_attendance_sections($pdo, $facultyID, $semesterId);
+$isHistoricalSemester = !in_array($semesterName, ['Fall 2026', 'Spring 2027'], true);
+$sections = $isHistoricalSemester
+    ? faculty_attendance_history_sections($pdo, $facultyID, $semesterId)
+    : faculty_attendance_sections($pdo, $facultyID, $semesterId);
 
 $selectedCRNValue = filter_var($_GET['crn'] ?? null, FILTER_VALIDATE_INT);
 $selectedCRN = $selectedCRNValue === false ? 0 : (int) $selectedCRNValue;
@@ -66,35 +69,21 @@ $roster = [];
 $meetingDays = [];
 $attendance = [];
 
-if ($section) {
+if ($section && !$isHistoricalSemester) {
     $section['faculty_ID'] = $facultyID;
-    $roster = faculty_attendance_roster($pdo, $section, $today->format('Y-m-d'));
+    $attendanceDate = $today->format('Y-m-d');
+    $roster = $attendanceSubmission
+        ? faculty_attendance_history_roster($pdo, $section, $attendanceDate)
+        : faculty_attendance_roster($pdo, $section, $attendanceDate);
 
-    $scheduledDays = all_rows(
-        $pdo,
-        "SELECT DISTINCT d.day_Of_Week
-         FROM Time_Slot_Day tsd
-         JOIN Day d ON d.day_ID = tsd.day_ID
-         WHERE tsd.time_Slot_ID IN (?, ?)",
-        [(int) $section['time_Slot_ID'], (int) ($section['time_Slot_ID_2'] ?? $section['time_Slot_ID'])]
-    );
-
-    $dayNames = array_column($scheduledDays, 'day_Of_Week');
-
-    for ($i = 0; $i < 7; $i++) {
-        $date = $weekStart->modify("+{$i} days");
-        if (
-            $date->format('Y-m-d') === $today->format('Y-m-d')
-            && in_array($date->format('l'), $dayNames, true)
-        ) {
-			[$allowed, $reason] = ashford_attendance_window($pdo, $crn);
-            $meetingDays[] = [
-                'date' => $date->format('Y-m-d'),
-                'label' => $date->format('D, M j'),
-                'editable' => $allowed,
-                'reason' => $reason
-            ];
-        }
+    // Use the same meeting window as submission, including makeup dates.
+    if ($attendanceSession !== null) {
+        $meetingDays[] = [
+            'date' => $attendanceDate,
+            'label' => $today->format('D, M j'),
+            'editable' => $attendanceOpen,
+            'reason' => $attendanceMessage,
+        ];
     }
 
     $records = all_rows(
@@ -126,474 +115,768 @@ if ($section) {
     }
 }
 
-page_start("Today's Attendance", 'Faculty', 'attendance-weekly.php');
+
+$canEdit = $attendanceOpen && !$attendanceSubmission && count($roster) > 0;
+
+$statusLabel = $attendanceSubmission
+    ? 'Attendance Submitted'
+    : ($attendanceOpen ? 'Attendance Open' : 'Attendance Locked');
+
+page_start("Attendance", 'Faculty', 'attendance-weekly.php');
+
 flash();
+
 $attendanceTabSemester = $semesterId;
 $attendanceTabCrn = $crn;
 $activeAttendanceTab = 'today';
+
 require __DIR__ . '/partials/attendance_tabs.php';
 ?>
 
 <style>
 .wa-card {
-    border: 1px solid #e5e7eb;
-    border-radius: 18px;
-    padding: 24px;
-    background: #fff;
-    margin-bottom: 20px;
+    background:#fff;
+    border:1px solid #dce3ed;
+    border-radius:12px;
+    padding:20px;
 }
-.wa-heading { margin: 0 0 6px; }
-.wa-muted { color: #64748b; font-size: 14px; }
-.wa-controls {
-    display: flex;
-    gap: 16px;
-    flex-wrap: wrap;
-    align-items: end;
-    margin: 20px 0;
+.wa-filters {
+    display:grid;
+    grid-template-columns:1fr 2fr;
+    gap:16px;
+    margin-bottom:18px;
 }
-.wa-controls select {
-    min-width: 280px;
-    max-width: 100%;
-    padding: 10px;
-    border-radius: 10px;
-    border: 1px solid #cbd5e1;
+.wa-filters label {
+    display:block;
+    font-size:13px;
+    font-weight:600;
+    margin-bottom:6px;
+    color:#475569;
 }
-.wa-scroll { overflow-x: auto; }
-.wa-table {
-    width: 100%;
-    border-collapse: collapse;
-    min-width: 550px;
+.wa-filters select {
+    width:100%;
+    min-width:0;
+    padding:10px 12px;
+    border:1px solid #cbd5e1;
+    border-radius:7px;
+    background:#fff;
+    font-size:14px;
 }
-.wa-table th, .wa-table td {
-    padding: 13px 12px;
-    border-bottom: 1px solid #e5e7eb;
-    text-align: left;
+.wa-course {
+    border-top:1px solid #e2e8f0;
+    padding-top:16px;
 }
-.wa-table th { background: #f8fafc; }
-.wa-table .wa-center { text-align: center; }
-.wa-mark {
-    min-width: 95px;
-    padding: 9px 12px;
-    border-radius: 10px;
-    border: 1px solid #cbd5e1;
-    background: #f1f5f9;
-    cursor: pointer;
-    font-weight: 600;
+.wa-course h3 {
+    margin:0 0 6px;
+    font-size:18px;
+    color:#173b66;
 }
-.wa-mark.present {
-    background: #dcfce7;
-    border-color: #86efac;
-    color: #166534;
+.wa-meta {
+    font-size:13px;
+    color:#64748b;
+    line-height:1.6;
 }
-.wa-mark.absent {
-    background: #fee2e2;
-    border-color: #fca5a5;
-    color: #991b1b;
+.wa-toolbar {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    margin:16px 0 12px;
 }
-.wa-disabled { color: #94a3b8; font-size: 13px; }
-.wa-actions {
-    margin-top: 20px;
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    flex-wrap: wrap;
+.ash-attendance-state {
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    font-size:13px;
+    font-weight:600;
+    color:#64748b;
 }
-
-.wa-today {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 16px;
-    padding: 20px;
-    margin: 18px 0;
+.ash-attendance-state.open {
+    color:#166534;
 }
-.wa-today-label {
-    font-size: 12px;
-    font-weight: 700;
-    color: #64748b;
-    letter-spacing: 1px;
+.ash-attendance-state.submitted {
+    color:#166534;
 }
-.wa-today-date {
-    font-size: 22px;
-    font-weight: 700;
-    margin-top: 5px;
-}
-.wa-today-time {
-    font-size: 28px;
-    font-weight: 700;
-    margin-top: 5px;
-}
-.wa-today-details {
-    font-size: 14px;
-    color: #475569;
-    margin-top: 8px;
-}
-.wa-checkbox-group {
-    display: flex;
-    gap: 10px;
-    justify-content: center;
-    flex-wrap: wrap;
-}
-.wa-checkbox-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-}
-.wa-present-label { color: #166534; }
-.wa-absent-label { color: #991b1b; }
-.wa-late-label { color: #854d0e; }
-.wa-excused-label { color: #1e40af; }
-.wa-present-label input { accent-color: #16a34a; }
-.wa-absent-label input { accent-color: #dc2626; }
-.wa-late-label input { accent-color: #d97706; }
-.wa-excused-label input { accent-color: #2563eb; }
-.wa-status-check {
-    width: 17px;
-    height: 17px;
-    cursor: pointer;
-}
-
-
-/* Apple-inspired attendance interface */
-.wa-course-tabs {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin: 20px 0;
-}
-.wa-course-tab {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 135px;
-    padding: 12px 18px;
-    border: 1px solid #e5e5ea;
-    border-radius: 13px;
-    background: #f5f5f7;
-    color: #1d1d1f;
-    text-decoration: none;
-}
-.wa-course-tab strong {
-    font-size: 16px;
-    font-weight: 650;
-}
-.wa-course-tab small {
-    font-size: 12px;
-    color: #6e6e73;
-}
-.wa-course-tab:hover {
-    background: #e9e9ee;
-    text-decoration: none;
-}
-.wa-course-tab.active {
-    background: #e8f1ff;
-    border-color: #8ab4f8;
-    color: #174ea6;
+.ash-attendance-state svg {
+    width:16px;
+    height:16px;
 }
 .wa-scroll {
-    border: 1px solid #e5e5ea;
-    border-radius: 14px;
-    overflow-x: auto;
+    overflow-x:auto;
+    border:1px solid #dce3ed;
+    border-radius:8px;
 }
 .wa-table {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
+    width:100%;
+    border-collapse:collapse;
+    min-width:550px;
 }
 .wa-table th {
-    background: #f5f5f7;
-    font-size: 12px;
-    color: #6e6e73;
-    padding: 14px 16px;
+    background:#f1f5f9;
+    color:#334155;
+    font-size:13px;
+    font-weight:650;
+}
+.wa-table th,
+.wa-table td {
+    padding:11px 14px;
+    border-bottom:1px solid #e2e8f0;
+    text-align:left;
 }
 .wa-table td {
-    padding: 14px 16px;
-    height: 56px;
-    vertical-align: middle;
+    font-size:14px;
 }
-.wa-table td:first-child {
-    font-size: 14px;
-    color: #6e6e73;
-    font-weight: 550;
+.wa-table tr:last-child td {
+    border-bottom:0;
 }
-.wa-table td:nth-child(2) {
-    font-size: 16px;
-    font-weight: 650;
-    color: #1d1d1f;
+.wa-table th.wa-center,
+.wa-table td.wa-center {
+    text-align:center;
+    width:100px;
 }
 .wa-table tbody tr:hover {
-    background: #f8faff;
+    background:#f8fafc;
 }
-.wa-checkbox-group {
-    gap: 12px;
+.wa-check {
+    width:18px !important;
+    height:18px !important;
+    margin:0;
+    cursor:pointer;
+    vertical-align:middle;
+    accent-color:#174d91;
 }
-.wa-checkbox-label {
-    font-size: 14px;
-    gap: 7px;
-    padding: 7px 10px;
-    border-radius: 9px;
+.wa-check:disabled {
+    cursor:not-allowed;
+    opacity:.55;
 }
-.wa-present-label {
-    background: #eaf8ef;
+.wa-check[value="Present"] {
+    accent-color:#15803d;
 }
-.wa-absent-label {
-    background: #fff0f0;
+.wa-check[value="Absent"] {
+    accent-color:#dc2626;
 }
-.wa-status-check {
-    width: 18px;
-    height: 18px;
+.wa-check[value="Late"] {
+    accent-color:#d97706;
 }
-
+.wa-footer {
+    display:flex;
+    justify-content:flex-end;
+    margin-top:16px;
+}
+.wa-card button:disabled {
+    opacity:.45;
+    cursor:not-allowed;
+}
+.wa-empty {
+    padding:20px 0;
+    color:#64748b;
+    font-size:14px;
+}
+@media(max-width:650px) {
+    .wa-filters {
+        grid-template-columns:1fr;
+    }
+    .wa-card {
+        padding:12px;
+    }
+    .wa-toolbar {
+        flex-wrap:wrap;
+    }
+}
 </style>
 
 <section class="wa-card">
-    <h2 class="wa-heading">Today's Attendance</h2>
-    <p class="wa-muted">
-        Current Week:
-        <?= e($weekStart->format('M j')) ?> –
-        <?= e($weekEnd->format('M j, Y')) ?>
-    </p>
 
+    <form method="get" class="wa-filters">
 
-    <div class="wa-today">
-        <div class="wa-today-label">TODAY</div>
-        <?php if ($section): ?>
-            <div class="wa-today-details" id="wa-session-status" aria-live="polite"
-                 data-start-utc="<?= e($attendanceSession['start_utc'] ?? '') ?>"
-                 data-end-utc="<?= e($attendanceSession['end_utc'] ?? '') ?>">
-                <?= e($attendanceMessage) ?>
-            </div>
-            <?php if ($attendanceSubmission): ?>
-                <div class="wa-today-details" role="status">Last saved <?= e((new DateTimeImmutable((string) $attendanceSubmission['submitted_At'], new DateTimeZone('America/New_York')))->format('F j, Y g:i A T')) ?> · Editable until class ends</div>
-            <?php endif; ?>
-        <?php endif; ?>
-        <div class="wa-today-date">
-            <?= e($today->format('l, F j, Y')) ?>
+        <div>
+            <label for="attendance-semester">Semester</label>
+
+            <select name="semester_ID"
+                    id="attendance-semester"
+                    onchange="this.form.elements.crn.value='';this.form.submit()">
+
+                <?php foreach ($semesterOptions as $option): ?>
+
+                    <option value="<?= e($option['semester_ID']) ?>"
+                        <?= (int)$option['semester_ID'] === $semesterId ? 'selected' : '' ?>>
+
+                        <?= e($option['semester_Name']) ?>
+
+                    </option>
+
+                <?php endforeach; ?>
+
+            </select>
         </div>
-        <div class="wa-today-time" id="wa-live-clock">
-            <?= e($today->format('g:i A')) ?>
-        </div>
-        <div class="wa-today-details">
-            Current Week:
-            <?= e($weekStart->format('M j')) ?> –
-            <?= e($weekEnd->format('M j, Y')) ?>
-        </div>
-        <?php if ($section): ?>
-            <div class="wa-today-details">
-                Scheduled Class Time: <?= e($classTime) ?>
-            </div>
-        <?php endif; ?>
-    </div>
 
-    <?php if (count($semesterOptions) > 0): ?>
-        <form method="get" class="wa-controls">
-            <div>
-                <label for="attendance-semester"><strong>Semester</strong></label>
-                <select name="semester_ID" id="attendance-semester" onchange="this.form.submit()">
-                    <?php foreach ($semesterOptions as $option): ?>
-                        <option value="<?= e($option['semester_ID']) ?>" <?= (int)$option['semester_ID'] === $semesterId ? 'selected' : '' ?>>
-                            <?= e($option['semester_Name']) ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <?php if ($section): ?><input type="hidden" name="crn" value="<?= e($crn) ?>"><?php endif; ?>
-            <noscript><button type="submit" class="btn">View Semester</button></noscript>
-        </form>
-    <?php endif; ?>
+        <div>
+            <label for="attendance-crn">Assigned Course</label>
 
-    <?php if (!$sections): ?>
-        <p class="wa-muted">No active course sections assigned to you for <?= e($semesterName ?: 'this semester') ?>.</p>
+            <select name="crn"
+                    id="attendance-crn"
+                    onchange="this.form.submit()">
+
+                <option value="">Select Course</option>
+
+                <?php foreach ($sections as $item): ?>
+
+                    <option value="<?= e($item['CRN']) ?>"
+                        <?= (int)$item['CRN'] === $crn ? 'selected' : '' ?>>
+
+                        <?= e($item['course_ID'] . ' — ' .
+                              $item['course_Name'] .
+                              ' (CRN ' . $item['CRN'] . ')') ?>
+
+                    </option>
+
+                <?php endforeach; ?>
+
+            </select>
+        </div>
+
+        <noscript>
+            <button type="submit" class="btn">View Course</button>
+        </noscript>
+
+    </form>
+
+    <?php if (!$section): ?>
+
+        <div class="wa-empty">
+            <?= $sections ? 'Select an assigned course.' : 'No assigned courses.' ?>
+        </div>
+
     <?php else: ?>
 
-<?php if (count($sections) <= 5): ?>
-    <nav class="wa-course-tabs" aria-label="Course sections">
-        <?php foreach ($sections as $item): ?>
-            <a
-                class="wa-course-tab <?= (int)$item['CRN'] === $crn ? 'active' : '' ?>"
-                href="?semester_ID=<?= e($semesterId) ?>&crn=<?= e($item['CRN']) ?>"
-                <?= (int)$item['CRN'] === $crn ? 'aria-current="page"' : '' ?>
-            >
-                <strong><?= e($item['course_ID']) ?></strong>
-                <small>CRN <?= e($item['CRN']) ?> · <?= (int)($item['actual_enrollment'] ?? 0) ?>/<?= (int)($item['maximum_capacity'] ?? 0) ?> enrolled</small>
-            </a>
-        <?php endforeach; ?>
-    </nav>
-<?php else: ?>
-    <form method="get" class="wa-controls">
-            <div>
-                <label for="crn"><strong>Course Section</strong></label>
-                <select name="crn" id="crn">
-                    <?php foreach ($sections as $item): ?>
-                        <option value="<?= e($item['CRN']) ?>"
-                            <?= (int)$item['CRN'] === $crn ? 'selected' : '' ?>>
-                            <?= e($item['semester_Name'] . ' · ' . $item['course_ID'] . ' — ' .
-                                  $item['course_Name'] .
-                                  ' (CRN ' . $item['CRN'] . ' · ' . (int)($item['actual_enrollment'] ?? 0) . '/' . (int)($item['maximum_capacity'] ?? 0) . ' enrolled)') ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
+        <div class="wa-course">
+
+            <h3>
+                <?= e($section['course_ID'] . ' — ' . $section['course_Name']) ?>
+            </h3>
+
+            <div class="wa-meta">
+                CRN <?= e($crn) ?>
+                · Section <?= e($section['section_No']) ?>
+                · <?php if ($isHistoricalSemester): ?>
+                    <?= (int)($section['actual_enrollment'] ?? 0) ?> historical roster students
+                <?php elseif ($attendanceSubmission): ?>
+                    <?= count($roster) ?> students on the submitted record
+                <?php else: ?>
+                    <?= count($roster) ?> currently enrolled
+                    · <a href="<?= e(url('faculty/attendance-history.php?' . http_build_query([
+                        'semester_ID' => $semesterId, 'crn' => $crn,
+                    ]))) ?>">View previous attendance</a>
+                <?php endif; ?>
             </div>
-            <button type="submit" class="btn">View Course</button>
-        </form>
-<?php endif; ?>
 
+            <div class="wa-meta">
+                <?= e($classTime) ?>
+                · <?= $isHistoricalSemester ? e($semesterName) : e($today->format('M j, Y')) ?>
+            </div>
 
-        <?php if (!$section): ?>
-            <p class="wa-muted">Select one of your active course sections for <?= e($semesterName ?: 'this semester') ?>.</p>
-        <?php endif; ?>
+        </div>
 
-        <?php if ($section): ?>
-            <h3><?= e($section['course_ID'] . ' — ' .
-                       $section['course_Name']) ?></h3>
-            <p class="wa-muted">
-                <?= count($roster) ?> enrolled students ·
-                <?= (int)($section['maximum_capacity'] ?? 0) ?> maximum ·
-                <?= count($meetingDays) ?> scheduled class days today
-            </p>
-            <p class="wa-muted">Meeting schedule: <?= e($meetingSchedule ?: 'To be announced') ?></p>
+        <?php if ($isHistoricalSemester): ?>
 
-            <?php if (!$meetingDays): ?>
-                <p class="wa-muted">No scheduled meeting days found.</p>
-            <?php elseif (!$roster): ?>
-                <p class="wa-muted">No students enrolled.</p>
-            <?php else: ?>
-                <form method="post" action="attendance-weekly_actions.php" onsubmit="return confirm('Save attendance for every enrolled student? You may update it until class ends.');">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="semester_ID" value="<?= e($semesterId) ?>">
-                    <input type="hidden" name="crn"
-                           value="<?= e($crn) ?>">
+            <div class="wa-empty">
+                Historical sections are read-only here.
+                <a class="btn" href="<?= e(url('faculty/attendance-history.php?' . http_build_query([
+                    'semester_ID' => $semesterId,
+                    'crn' => $crn,
+                ]))) ?>">View attendance records and request a change</a>
+            </div>
 
-                    <div class="wa-scroll">
-                        <table class="wa-table">
-                            <thead>
-                                <tr>
-                                    <th>Student ID</th>
-                                    <th>Student Name</th>
-                                    <?php foreach ($meetingDays as $day): ?>
-                                        <th class="wa-center">
-                                            <?= e($day['label']) ?>
-                                        </th>
-                                    <?php endforeach; ?>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                <?php foreach ($roster as $student): ?>
-                                    <tr>
-                                        <td><?= e($student['student_ID']) ?></td>
-                                        <td><?= e($student['first_Name'] . ' ' .
-                                                  $student['last_Name']) ?></td>
+        <?php else: ?>
 
-                                        <?php foreach ($meetingDays as $day): ?>
-                                            <?php
-                                            $value = $attendance[
-                                                (int)$student['student_ID']
-                                            ][$day['date']] ?? '';
-                                            ?>
-                                            <td class="wa-center">
-                                                <?php if ($day['editable']): ?>
-                                                    <div class="wa-checkbox-group">
-                                                        <?php foreach (['Present', 'Absent', 'Late'] as $status): ?>
-                                                            <label class="wa-checkbox-label wa-<?= strtolower($status) ?>-label">
-                                                                <input type="radio"
-                                                                    class="wa-status-check"
-                                                                    name="attendance[<?= e($student['student_ID']) ?>][<?= e($day['date']) ?>]"
-                                                                    value="<?= e($status) ?>"
-                                                                    <?= $value === $status ? 'checked' : '' ?>>
-                                                                <span><?= e($status) ?></span>
-                                                            </label>
-                                                        <?php endforeach; ?>
-                                                    </div>
-                                                <?php else: ?>
-                                                    <span class="wa-disabled"
-                                                        title="<?= e($day['reason']) ?>">
-                                                        <?= e($value !== '' ? $value : 'Not recorded') ?>
-                                                    </span>
-                                                <?php endif; ?>
-                                            </td>
-                                        <?php endforeach; ?>
-                                    </tr>
-                                <?php endforeach; ?>
-                            </tbody>
-                        </table>
-                    </div>
+        <form method="post"
+              action="attendance-weekly_actions.php"
+              id="wa-attendance-form">
 
-                    <?php if ($attendanceOpen): ?>
-                    <div class="wa-actions">
-                        <button type="button" class="btn light"
-                                id="mark-all-present">
-                            Mark All Present
-                        </button>
-                        <button type="submit" class="btn">
-                            Save Attendance
-                        </button>
-                        <span class="wa-muted" id="save-hint">
-                            Select a status for every student. You may update saved attendance until class ends.
-                        </span>
-                    </div>
-                    <?php endif; ?>
-                </form>
+            <?= csrf_field() ?>
+
+            <input type="hidden"
+                   name="semester_ID"
+                   value="<?= e($semesterId) ?>">
+
+            <input type="hidden"
+                   name="crn"
+                   value="<?= e($crn) ?>">
+
+            <div class="wa-toolbar">
+
+                <span id="wa-session-status"
+                      class="ash-attendance-state <?= $attendanceSubmission ? 'submitted' : ($attendanceOpen ? 'open' : '') ?>"
+                      data-start="<?= e($attendanceSession['start_utc'] ?? '') ?>"
+                      data-end="<?= e($attendanceSession['end_utc'] ?? '') ?>"
+                      data-submitted="<?= $attendanceSubmission ? '1' : '0' ?>"
+                      aria-live="polite">
+
+                    <svg viewBox="0 0 24 24"
+                         fill="none"
+                         stroke="currentColor"
+                         stroke-width="2"
+                         stroke-linecap="round"
+                         stroke-linejoin="round"
+                         aria-hidden="true">
+
+                        <rect x="5" y="11" width="14" height="10" rx="2"/>
+
+                        <?php if ($attendanceOpen && !$attendanceSubmission): ?>
+
+                            <path d="M8 11V7a4 4 0 0 1 8 0"/>
+
+                        <?php else: ?>
+
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+
+                        <?php endif; ?>
+
+                    </svg>
+
+                    <span id="ash-attendance-state-label">
+                        <?= e($statusLabel) ?>
+                    </span>
+
+                </span>
+
+                <button type="button"
+                        class="btn light"
+                        id="mark-all-present"
+                        <?= !$canEdit ? 'disabled' : '' ?>>
+
+                    Mark All Present
+
+                </button>
+
+            </div>
+
+            <?php if (!$attendanceOpen && !$attendanceSubmission): ?>
+                <p class="muted"><?= e($attendanceMessage) ?></p>
             <?php endif; ?>
+            <div class="wa-scroll">
+
+                <table class="wa-table">
+
+                    <thead>
+                        <tr>
+                            <th>Student ID</th>
+                            <th>Full Name</th>
+                            <th class="wa-center">Present</th>
+                            <th class="wa-center">Absent</th>
+                            <th class="wa-center">Late</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                    <?php foreach ($roster as $student): ?>
+
+                        <?php
+                        $studentId = (int)$student['student_ID'];
+                        $value = (string)($student['Present_Absent'] ?? '');
+                        ?>
+
+                        <tr data-student="<?= e($studentId) ?>">
+
+                            <td><?= e($studentId) ?></td>
+
+                            <td>
+                                <a class="ash-attendance-student"
+    href="<?= e(url('faculty/degree-audit.php?student_id=' .
+        $studentId . '&crn=' . $crn .
+        '&semester_id=' . $semesterId)) ?>">
+    <?= e(trim($student['first_Name'] . ' ' .
+               $student['last_Name'])) ?>
+</a>
+                            </td>
+
+                            <?php foreach (['Present', 'Absent', 'Late'] as $status): ?>
+
+                                <td class="wa-center">
+
+                                    <input type="checkbox"
+                                           class="wa-check"
+                                           name="attendance[<?= e($studentId) ?>][<?= e($today->format('Y-m-d')) ?>]"
+                                           value="<?= e($status) ?>"
+                                           aria-label="<?= e($student['first_Name'] . ' ' . $student['last_Name'] . ': ' . $status) ?>"
+                                           <?= $value === $status ? 'checked' : '' ?>
+                                           <?= !$canEdit ? 'disabled' : '' ?>>
+
+                                </td>
+
+                            <?php endforeach; ?>
+
+                        </tr>
+
+                    <?php endforeach; ?>
+
+                    <?php if (!$roster): ?>
+
+                        <tr>
+                            <td colspan="5" class="wa-empty">
+                                No students enrolled.
+                            </td>
+                        </tr>
+
+                    <?php endif; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <div class="wa-footer">
+
+                <button type="submit"
+                        class="btn"
+                        id="wa-submit"
+                        disabled>
+
+                    <?= $attendanceSubmission
+                        ? 'Attendance Submitted'
+                        : 'Submit Attendance' ?>
+
+                </button>
+
+            </div>
+
+        </form>
+
         <?php endif; ?>
+
     <?php endif; ?>
+
 </section>
 
 <script>
 (function () {
-    const clock = document.getElementById('wa-live-clock');
 
-    function updateClock() {
-        if (!clock) return;
-        clock.textContent = new Intl.DateTimeFormat('en-US', {
-            timeZone: 'America/New_York',
-            hour: 'numeric',
-            minute: '2-digit',
-            hour12: true
-        }).format(new Date());
+    const form = document.getElementById('wa-attendance-form');
+    if (!form) return;
+
+    const status = document.getElementById('wa-session-status');
+    const label = document.getElementById('ash-attendance-state-label');
+    const submit = document.getElementById('wa-submit');
+    const markAll = document.getElementById('mark-all-present');
+
+    const rows = Array.from(
+        form.querySelectorAll('tr[data-student]')
+    );
+
+    const checks = Array.from(
+        form.querySelectorAll('.wa-check')
+    );
+
+    let editable = <?= $canEdit ? 'true' : 'false' ?>;
+
+    const submitted = status.dataset.submitted === '1';
+    const start = Date.parse(status.dataset.start);
+    const end = Date.parse(status.dataset.end);
+
+    function complete() {
+        return rows.length > 0 && rows.every(row =>
+            row.querySelectorAll('.wa-check:checked').length === 1
+        );
     }
 
-    updateClock();
-    setInterval(updateClock, 30000);
+    function updateSubmit() {
+        submit.disabled = !editable || !complete();
+    }
 
-    document.querySelectorAll('.wa-status-check').forEach(input => {
+    function lockAttendance() {
+
+        editable = false;
+
+        checks.forEach(input => input.disabled = true);
+
+        markAll.disabled = true;
+        submit.disabled = true;
+
+        status.classList.remove('open');
+
+        label.textContent = submitted
+            ? 'Attendance Submitted'
+            : 'Attendance Locked';
+
+        const path = status.querySelector('svg path');
+
+        if (path) {
+            path.setAttribute(
+                'd',
+                'M8 11V7a4 4 0 0 1 8 0v4'
+            );
+        }
+    }
+
+    checks.forEach(input => {
+
         input.addEventListener('change', () => {
-            const hint = document.getElementById('save-hint');
-            if (hint) hint.textContent = 'Unsaved changes';
+
+            if (!editable) return;
+
+            if (input.checked) {
+
+                input.closest('tr')
+                    .querySelectorAll('.wa-check')
+                    .forEach(other => {
+
+                        if (other !== input) {
+                            other.checked = false;
+                        }
+
+                    });
+
+            }
+
+            updateSubmit();
+
         });
+
     });
 
-    document.getElementById('mark-all-present')?.addEventListener('click', () => {
-        document.querySelectorAll('.wa-checkbox-group').forEach(group => {
-            const present = group.querySelector('input[value="Present"]');
-            if (present) present.checked = true;
+    markAll.addEventListener('click', () => {
+
+        if (!editable) return;
+
+        checks.forEach(input => {
+            input.checked = input.value === 'Present';
         });
 
-        const hint = document.getElementById('save-hint');
-        if (hint) hint.textContent = 'Unsaved changes';
+        updateSubmit();
+
     });
 
-	const status = document.getElementById('wa-session-status');
-	if (status) {
-		const start = Date.parse(status.dataset.startUtc || '');
-		const end = Date.parse(status.dataset.endUtc || '');
-		const form = document.querySelector('form[action="attendance-weekly_actions.php"]');
-		if (form && Number.isFinite(end)) {
-			setTimeout(() => {
-				if (Date.now() < end) return;
-				form.querySelectorAll('input[type="radio"],button').forEach(control => { control.disabled = true; });
-				const label = new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(new Date(end));
-				status.textContent = `Attendance closed at ${label}. Saved records are now read-only.`;
-			}, Math.max(0, end - Date.now() + 25));
-		} else if (!form && Number.isFinite(start) && Date.now() < start) {
-			setTimeout(() => window.location.reload(), Math.max(1000, start - Date.now() + 1000));
-		}
-	}
+    form.addEventListener('submit', event => {
+
+        if (!editable || !complete()) {
+            event.preventDefault();
+            return;
+        }
+
+        if (Number.isFinite(end) && Date.now() >= end) {
+            event.preventDefault();
+            lockAttendance();
+            return;
+        }
+
+        if (!confirm('Submit attendance for this class?')) {
+            event.preventDefault();
+            return;
+        }
+
+        submit.disabled = true;
+
+    });
+
+    function checkWindow() {
+
+        if (submitted) return;
+
+        const now = Date.now();
+
+        if (Number.isFinite(end) && now >= end) {
+            lockAttendance();
+            return;
+        }
+
+        if (!editable &&
+            rows.length > 0 &&
+            Number.isFinite(start) &&
+            Number.isFinite(end) &&
+            now >= start &&
+            now < end) {
+
+            window.location.reload();
+
+        }
+
+    }
+
+    updateSubmit();
+
+    setInterval(checkWindow, 5000);
+
 })();
 </script>
 
-<link rel="stylesheet" href="<?= e(url('assets/ashford-enhancements/enhancements.css')) ?>">
+<link rel="stylesheet"
+      href="<?= e(url('assets/ashford-enhancements/enhancements.css')) ?>">
+
+
+<style id="ash-attendance-final-style">
+
+.wa-card .wa-toolbar {
+    display:flex !important;
+    align-items:center !important;
+    justify-content:space-between !important;
+    width:100% !important;
+    gap:12px !important;
+    margin:14px 0 !important;
+}
+
+#wa-session-status {
+    display:inline-flex !important;
+    visibility:visible !important;
+    opacity:1 !important;
+    align-items:center !important;
+    gap:8px !important;
+    color:#475569 !important;
+    font-size:14px !important;
+    font-weight:600 !important;
+    position:static !important;
+    width:auto !important;
+    height:auto !important;
+    overflow:visible !important;
+}
+
+#wa-session-status.open,
+#wa-session-status.submitted {
+    color:#166534 !important;
+}
+
+#wa-session-status svg {
+    display:inline-block !important;
+    visibility:visible !important;
+    width:18px !important;
+    height:18px !important;
+    flex-shrink:0 !important;
+}
+
+#ash-attendance-state-label {
+    display:inline !important;
+    visibility:visible !important;
+    opacity:1 !important;
+}
+
+#mark-all-present {
+    margin-left:auto !important;
+}
+
+.wa-card .wa-table {
+    width:100% !important;
+    table-layout:auto !important;
+}
+
+.wa-card .wa-table td,
+.wa-card .wa-table th {
+    padding:9px 12px !important;
+    height:38px !important;
+    min-height:0 !important;
+    line-height:1.3 !important;
+    vertical-align:middle !important;
+}
+
+.wa-card .wa-table th:first-child {
+    width:20% !important;
+}
+
+.wa-card .wa-table th:nth-child(2) {
+    width:44% !important;
+}
+
+.wa-card .wa-table th.wa-center,
+.wa-card .wa-table td.wa-center {
+    width:12% !important;
+    text-align:center !important;
+}
+
+.wa-card .wa-filters select {
+    height:38px !important;
+    padding:7px 10px !important;
+}
+
+.wa-card .wa-table input[type="checkbox"] {
+    width:17px !important;
+    height:17px !important;
+}
+
+.ash-attendance-student {
+    color:#174d91 !important;
+    font-weight:600 !important;
+    text-decoration:underline !important;
+    cursor:pointer !important;
+}
+
+.ash-attendance-student:hover {
+    color:#0d3265 !important;
+}
+
+.wa-card button:disabled {
+    opacity:.5 !important;
+    cursor:not-allowed !important;
+}
+
+</style>
+
+<script id="ash-attendance-final-script">
+(function () {
+
+    function cleanAttendanceTable() {
+
+        const card = document.querySelector('.wa-card');
+        if (!card) return;
+
+        card.querySelectorAll('input').forEach(input => {
+
+            const placeholder = input.placeholder || '';
+
+            if (placeholder.toLowerCase().includes(
+                'search displayed rows'
+            )) {
+
+                const wrapper = input.closest('div');
+
+                if (wrapper && !wrapper.querySelector('table')) {
+                    wrapper.style.display = 'none';
+                }
+
+                input.style.display = 'none';
+            }
+
+        });
+
+        card.querySelectorAll('button').forEach(button => {
+
+            const label = button.textContent.trim();
+
+            if (label === 'Reset' || label === 'Export CSV') {
+                button.style.display = 'none';
+            }
+
+        });
+
+        card.querySelectorAll('.wa-scroll div').forEach(div => {
+
+            const search = div.querySelector(
+                'input[placeholder="Search displayed rows..."]'
+            );
+
+            if (search && !div.querySelector('table')) {
+                div.style.display = 'none';
+            }
+
+        });
+
+    }
+
+    window.addEventListener('load', cleanAttendanceTable);
+
+    const card = document.querySelector('.wa-card');
+
+    if (card) {
+
+        new MutationObserver(cleanAttendanceTable).observe(card, {
+            childList:true,
+            subtree:true
+        });
+
+    }
+
+    cleanAttendanceTable();
+
+})();
+</script>
 
 <?php page_end(); ?>

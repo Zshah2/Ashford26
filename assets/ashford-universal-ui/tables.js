@@ -47,7 +47,11 @@ function boot(){
   if(!rows.length)return;
   table.dataset.asUiReady='1';
   const headings=Array.from(header.cells);
-  const addToolbar=!document.body.classList.contains('student-portal-theme');
+  const isDegreeAudit = /\/degree-audit\.php$/i.test(window.location.pathname);
+
+  const addToolbar =
+    !document.body.classList.contains('student-portal-theme')
+    && !isDegreeAudit;
   const statusCol=addToolbar?headings.findIndex(h=>/^(status|appointment status)$/i.test(h.textContent.trim())):-1;
   const holder=table.closest('.table-wrap')||table;
   holder.classList.add('as-enhanced-table');

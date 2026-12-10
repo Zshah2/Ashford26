@@ -138,6 +138,11 @@ $assignment = [
 		'room_type' => $postedRoomType,
 		'room_ID' => $postedRoomID,
 	];
+	if (one($pdo, 'SELECT draft_ID FROM Course_Section_Draft WHERE course_ID = ? AND semester_ID = ? AND section_No = ?', [$postedCourse, $semesterID, $postedSectionNo])) {
+		$pdo->rollBack();
+		$error = 'This section number is reserved by a draft.';
+		return;
+	}
 	$validation = validate_section_form_assignment($pdo, $assignment, $crn, $enrolled);
 	if (!$validation['ok']) {
 		$pdo->rollBack();

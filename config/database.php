@@ -22,8 +22,8 @@ function load_env(string $path): void
 // Database information (from .env; never hardcode credentials)
 $host = env_value('DB_HOST', '127.0.0.1') ?? '127.0.0.1';
 $port = env_value('DB_PORT', '3306') ?? '3306';
-$database = env_value('DB_NAME', 'ashford_university_demo') ?? 'ashford_university_demo';
-if (!in_array($database, ['ashford_university_demo', 'ashford_enrollment_qa_20261128_183741', 'ashford_university'], true)) {
+$database = env_value('DB_NAME', 'ashford_university_v3') ?? 'ashford_university_v3';
+if (!in_array($database, ['ashford_university_v3'], true)) {
 	http_response_code(500);
 	exit('Demo application database configuration rejected.');
 }

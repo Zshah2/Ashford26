@@ -28,7 +28,7 @@ try {
     // Lock faculty record to serialize concurrent department updates.
     $faculty = one(
         $pdo,
-        'SELECT faculty_ID FROM Faculty WHERE faculty_ID = ? FOR UPDATE',
+        'SELECT faculty_ID, faculty_Type FROM Faculty WHERE faculty_ID = ? FOR UPDATE',
         [$facultyID]
     );
 
@@ -56,10 +56,17 @@ try {
 
     $existing = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
     $exists = in_array($departmentID, $existing, true);
+    $isFullTime = $faculty['faculty_Type'] === 'Full-Time';
 
     if ($action === 'faculty_dept_add') {
         if ($exists) {
             throw new RuntimeException('Department already assigned.');
+        }
+        if (!$isFullTime && count($existing) >= 1) {
+            throw new RuntimeException('Part-time faculty may belong to exactly one department.');
+        }
+        if ($isFullTime && count($existing) >= 3) {
+            throw new RuntimeException('Full-time faculty may belong to at most three departments.');
         }
 
         $stmt = $pdo->prepare(

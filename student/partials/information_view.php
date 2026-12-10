@@ -81,7 +81,7 @@ $degreeProgram = (string) $studentAcademicProgram['degree_program_display'];
         <?php if ($studentAcademicProgram['additional_major_names']): ?><div class="ai-detail"><dt>Additional Majors</dt><dd><?= e(implode(', ', $studentAcademicProgram['additional_major_names'])) ?></dd></div><?php endif; ?>
         <div class="ai-detail"><dt>Academic Advisor</dt><dd><?= e($studentAdvisorName) ?></dd></div>
         <div class="ai-detail"><dt>Academic Year</dt><dd><?= e($studentAcademicProgress['year_label']) ?></dd></div>
-        <div class="ai-detail"><dt>Earned Credits</dt><dd><?= e((string) $studentAcademicProgress['earned_credits']) ?></dd></div>
+        <div class="ai-detail"><dt>Credits Applied Toward Degree</dt><dd><?= e((string) $studentAcademicProgress['applied_credits']) ?></dd></div>
         <div class="ai-detail"><dt>Enrollment Type</dt><dd><?= e($studentAcademicProgress['enrollment_type']) ?></dd></div>
         <div class="ai-detail"><dt>Account Type</dt><dd>Student</dd></div>
       </dl>

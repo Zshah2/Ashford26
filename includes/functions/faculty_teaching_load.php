@@ -166,15 +166,17 @@ function faculty_cancelled_sections(PDO $pdo, int $facultyId, int $semesterId): 
  * with current Enrollment rows. Historical enrollment is sourced only from
  * Student_History for the exact course, CRN, and semester.
  */
-function faculty_teaching_history_sections(PDO $pdo, int $facultyId, int $semesterId): array
+function faculty_teaching_history_sections(PDO $pdo, int $facultyId, int $semesterId, bool $includeDemo = false): array
 {
 	if ($facultyId <= 0 || $semesterId <= 0) {
 		return [];
 	}
 
+	$historySource = $includeDemo ? 'Faculty_Roster_History' : 'Faculty_History';
+	$demoFlag = $includeDemo ? 'fh.is_demo_access' : '0';
 	$sections = all_rows(
 		$pdo,
-		' SELECT fh.CRN, fh.course_ID, c.course_Name, c.course_Credits,
+		' SELECT ' . $demoFlag . ' AS is_demo_access, fh.CRN, fh.course_ID, c.course_Name, c.course_Credits,
 				cs.section_No, cs.time_Slot_ID, cs.lecture_ID, cs.lab_ID,
 				fh.semester_ID, s.semester_Name, d.dept_Name AS course_Department,
 				(SELECT COUNT(DISTINCT sh.student_ID)
@@ -183,7 +185,7 @@ function faculty_teaching_history_sections(PDO $pdo, int $facultyId, int $semest
 				   AND sh.course_ID = fh.course_ID
 				   AND sh.semester_ID = fh.semester_ID) AS actual_enrollment,
 				LEAST(10, COALESCE(l.avail_Seats, lab.no_Of_Workstations, 0)) AS maximum_capacity
-		  FROM Faculty_History fh
+		  FROM ' . $historySource . ' fh
 		  JOIN Course c ON c.course_ID = fh.course_ID
 		  JOIN Semester s ON s.semester_ID = fh.semester_ID
 		  LEFT JOIN Department d ON d.dept_ID = c.dept_ID

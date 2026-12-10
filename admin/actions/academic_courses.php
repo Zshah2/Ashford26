@@ -86,8 +86,7 @@ if ($action === 'save_course') {
 		} elseif ($review['duplicate'] !== null) {
 			$error = 'A course with this name already exists in the selected department and academic level: '
 				. $review['duplicate']['course_ID'] . ' — ' . $review['duplicate']['course_Name'] . '.';
-		} elseif ($review['warnings'] !== [] && post_str('confirm_course_review', 1) !== '1') {
-			$error = 'Review the course title and description warnings, then confirm to continue.';
+
 		} else {
 			if ($nameIsUnchanged && $original !== null) $name = (string) $original['course_Name'];
 

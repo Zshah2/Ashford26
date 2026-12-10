@@ -100,14 +100,18 @@ function create_faculty_record(PDO $pdo, int $userID): void
 {
 	$officeID = post_int('office_id') ?? 0;
 
+	// Lock the office row so two concurrent account requests cannot assign it twice.
 	$office = one(
 		$pdo,
-		'SELECT office_ID FROM Office WHERE office_ID = ?',
+		'SELECT office_ID FROM Office WHERE office_ID = ? FOR UPDATE',
 		[$officeID]
 	);
-
 	if (!$office) {
 		throw new RuntimeException('Selected office was not found.');
+	}
+	$officeAssigned = one($pdo, 'SELECT faculty_ID FROM Faculty WHERE office_ID = ? LIMIT 1', [$officeID]);
+	if ($officeAssigned) {
+		throw new RuntimeException('That office is already assigned to another faculty member. Choose a different office.');
 	}
 
 	$facultyType = post_str('faculty_type', 20);
@@ -116,8 +120,11 @@ function create_faculty_record(PDO $pdo, int $userID): void
 	}
 	$isPartTime = $facultyType === 'Part-Time';
 	$departmentIDs = array_values(array_unique(array_filter(array_map('intval', (array) ($_POST['department_ids'] ?? [])), static fn(int $id): bool => $id > 0)));
-	if (!$departmentIDs || count($departmentIDs) > 3) {
-		throw new RuntimeException('Assign the faculty member to one to three teaching departments.');
+	$departmentCount = count($departmentIDs);
+	if (($isPartTime && $departmentCount !== 1) || (!$isPartTime && ($departmentCount < 1 || $departmentCount > 3))) {
+		throw new RuntimeException($isPartTime
+			? 'Assign exactly one teaching department to part-time faculty.'
+			: 'Assign one to three teaching departments to full-time faculty.');
 	}
 	$marks = implode(',', array_fill(0, count($departmentIDs), '?'));
 	$validDepartments = all_rows($pdo, "SELECT dept_ID FROM Department WHERE dept_ID IN ($marks)", $departmentIDs);
@@ -133,7 +140,7 @@ function create_faculty_record(PDO $pdo, int $userID): void
 	)->execute([
 		$userID,
 		$officeID,
-		post_str('specialty', 100),
+		'', // Specialty is not collected during account creation.
 		post_str('faculty_rank', 50),
 		$isPartTime ? 'Part-Time' : 'Full-Time',
 	]);

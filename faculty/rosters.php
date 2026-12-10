@@ -5,6 +5,7 @@ require_once '../config/database.php';
 require_once '../includes/layout.php';
 require_once '../includes/functions.php';
 require_once '../includes/helpers.php';
+require_once '../includes/functions/faculty_operational.php';
 require_once '../includes/functions/faculty_teaching_load.php';
 
 require_role(['Faculty']);
@@ -15,8 +16,9 @@ $facultyID = (int) $_SESSION['user_id'];
 $semesterOptions = semester_sort_order(
     $pdo,
     "semester_Name IN ('Fall 2026', 'Spring 2027')
-     OR EXISTS (SELECT 1 FROM Faculty_History fh
-                WHERE fh.faculty_ID=? AND fh.semester_ID=Semester.semester_ID)",
+     OR (semester_Name IN ('Fall 2024', 'Spring 2025')
+         AND EXISTS (SELECT 1 FROM Faculty_Roster_History fh
+                     WHERE fh.faculty_ID=? AND fh.semester_ID=Semester.semester_ID))",
     [$facultyID]
 );
 $semesterOptionsById = [];
@@ -60,9 +62,8 @@ if (in_array($semesterName, ['Fall 2026', 'Spring 2027'], true)) {
     $rosterSectionsForWorkload = faculty_teaching_sections($pdo, $facultyID, $semesterId);
     $rosterWorkload = faculty_teaching_workload_summary($rosterSectionsForWorkload);
 }
-$rosterFacultyStatus = $rosterWorkload === null || $rosterWorkload['teaching_credits'] === null
-	? 'Status unavailable'
-	: faculty_teaching_employment_type((int) $rosterWorkload['teaching_credits']);
+$operationalFaculty = faculty_operational_information($pdo, $facultyID, (int) $semesterId);
+$rosterFacultyStatus = $operationalFaculty['faculty_Type'] ?? 'Unknown';
 
 $sections = [];
 $roster = [];
@@ -71,7 +72,7 @@ $crn = 0;
 $selectedSection = null;
 
 if ($isHistoricalSemester) {
-	$sections = faculty_teaching_history_sections($pdo, $facultyID, $semesterId);
+	$sections = faculty_teaching_history_sections($pdo, $facultyID, $semesterId, true);
 } else {
 	$sections = faculty_teaching_sections($pdo, $facultyID, $semesterId);
 }
@@ -97,9 +98,9 @@ if ($crn > 0) {
         $roster = all_rows($pdo,
             "SELECT
                 h.student_ID,
-                NULL AS midterm_Grade,
+                dg.midterm_grade AS midterm_Grade,
                 h.Grade,
-                NULL AS final_Grade,
+                dg.final_grade AS final_Grade,
                 NULL AS overall_Grade,
                 NULL AS midterm_is_Published,
                 NULL AS final_is_Published,
@@ -116,14 +117,17 @@ if ($crn > 0) {
                 0 AS present_count,
                 0 AS absent_count,
                 0 AS record_count
-             FROM Faculty_History fh
+             FROM Faculty_Roster_History fh
              JOIN Student_History h
                ON h.CRN = fh.CRN AND h.semester_ID = fh.semester_ID
               AND h.course_ID = fh.course_ID
+             LEFT JOIN Archived_Demo_Grade dg ON dg.student_ID=h.student_ID
+              AND dg.CRN=h.CRN AND dg.semester_ID=h.semester_ID
              JOIN User u ON u.user_ID = h.student_ID
              LEFT JOIN Login l ON l.user_ID = h.student_ID
              LEFT JOIN Student st ON st.student_ID = h.student_ID
              WHERE fh.faculty_ID = ? AND fh.CRN = ? AND fh.semester_ID = ?
+               AND (fh.is_demo_access = 0 OR dg.student_ID IS NOT NULL)
              ORDER BY CAST(h.student_ID AS UNSIGNED) ASC, h.student_ID ASC",
             [$facultyID, $crn, $semesterId]
         );
@@ -206,12 +210,13 @@ $totalPresent = 0;
 $totalRecorded = 0;
 $gradeWindowByStudent = [];
 $gradeRequestsByStudent = [];
+$pendingGradeComponents = [];
 $gradeWindowOpenForAny = false;
 $midtermPublishAvailable = false;
 $finalPublishAvailable = false;
 $correctionWindow = $isHistoricalSemester
 	? [false, 'Historical grade records are read-only.']
-	: grade_correction_deadline_status($pdo, $crn);
+	: faculty_grade_request_window_status($pdo, $crn);
 $finalGradeWindow = $isHistoricalSemester
 	? [false, 'Historical grades are read-only.']
 	: final_grade_window_status($pdo, $semesterId);
@@ -270,6 +275,8 @@ if (!$isHistoricalSemester && $roster) {
     );
     foreach ($requestRows as $requestRow) {
         $studentKey = (int)$requestRow['student_ID'];
+        $component = (string) ($requestRow['grade_component'] ?? 'Legacy');
+        if ($requestRow['status'] === 'Pending') $pendingGradeComponents[$studentKey][$component] = true;
         if (!isset($gradeRequestsByStudent[$studentKey])) $gradeRequestsByStudent[$studentKey] = $requestRow;
     }
 }

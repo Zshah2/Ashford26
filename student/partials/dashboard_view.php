@@ -149,33 +149,9 @@ $holdCount = count($holds);
 	</section>
 
 	<div class="overview-grid">
-		<section class="overview-card" aria-labelledby="academic-summary-title">
-			<h2 class="overview-card-title" id="academic-summary-title">Academic Summary</h2>
-			<div class="overview-rows">
-				<div class="overview-row"><span class="overview-label">Academic Level</span><strong class="overview-value"><?= e($student['student_Type'] ?? 'Not available') ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Academic Classification</span><strong class="overview-value"><?= e($academicProgress['classification']) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Academic Year</span><strong class="overview-value"><?= e($academicProgress['year_label']) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Earned Credits</span><strong class="overview-value"><?= e((string) $academicProgress['earned_credits']) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Enrollment Type</span><strong class="overview-value"><?= e($academicProgress['enrollment_type']) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Academic Standing</span><strong class="overview-value"><?= e($academicStanding) ?></strong></div>
-				<div class="overview-row"><span class="overview-label"><?= !empty($gpaIsInitial) ? 'Initial GPA' : 'Cumulative GPA' ?></span><strong class="overview-value"><?= $gpa !== null ? e(number_format((float) $gpa, 2)) . (!empty($gpaIsInitial) ? ' · Initial' : '') : 'Not available' ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Registered Credits <span class="term-context">(<?= e($semesterLabel) ?>)</span></span><strong class="overview-value"><?= e((string) $registeredCreditCount) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Semester Enrollment Status <span class="term-context">(<?= e($semesterLabel) ?>)</span></span><strong class="overview-value"><span class="status-pill <?= $registeredCreditCount === 0 ? 'neutral' : '' ?>"><?= e($semesterStatusLabel) ?></span></strong></div>
-				<div class="overview-row"><span class="overview-label"><?= e($studentProgramLabel) ?></span><strong class="overview-value"><?= e($studentProgramDisplay) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Minor</span><strong class="overview-value"><?= e($studentMinorDisplay) ?></strong></div>
-				<?php if ($studentAdditionalMajors): ?><div class="overview-row"><span class="overview-label">Additional Majors</span><strong class="overview-value"><?= e(implode(', ', $studentAdditionalMajors)) ?></strong></div><?php endif; ?>
-			</div>
-		</section>
 
-		<section class="overview-card" aria-labelledby="student-information-title">
-			<h2 class="overview-card-title" id="student-information-title">Student Information</h2>
-			<div class="overview-rows">
-				<div class="overview-row"><span class="overview-label">Student ID</span><strong class="overview-value"><?= e((string) ($student['user_ID'] ?? 'Unavailable')) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Account Status</span><strong class="overview-value"><span class="status-pill <?= isset($student['is_active']) && !(int) $student['is_active'] ? 'inactive' : (isset($student['is_active']) ? '' : 'neutral') ?>"><?= !isset($student['is_active']) ? 'Unavailable' : ((int) $student['is_active'] === 1 ? 'Active' : 'Inactive') ?></span></strong></div>
-				<div class="overview-row"><span class="overview-label">Academic Advisor</span><strong class="overview-value"><?= e($advisorName) ?></strong></div>
-				<div class="overview-row"><span class="overview-label">Registration Holds</span><strong class="overview-value"><span class="status-pill <?= $holdCount === 0 ? '' : 'neutral' ?>"><?= e($registrationHoldDisplay) ?></span></strong></div>
-			</div>
-		</section>
+
+
 	</div>
 
 	<section class="overview-card courses-card" aria-labelledby="current-courses-title">
@@ -192,16 +168,87 @@ $holdCount = count($holds);
 		</div>
 		<?php if ($schedule !== []): ?>
 		<div class="course-table-wrap" role="region" aria-label="Registered courses for <?= e($semesterLabel) ?>" tabindex="0">
-			<table class="course-table">
-				<thead><tr><th scope="col">Course Code</th><th scope="col">Course Title</th><th scope="col">Section</th><th scope="col">Credits</th><th scope="col">Instructor</th></tr></thead>
+			<table class="course-table" data-as-ui-ready="1" data-ashford-enhanced="1">
+				<thead><tr><th scope="col">CRN</th><th scope="col">Course ID</th><th scope="col">Course Name</th><th scope="col">Section</th><th scope="col">Credits</th><th scope="col">Midterm</th><th scope="col">Final</th><th scope="col">Instructor</th><th scope="col">Faculty Email</th></tr></thead>
 				<tbody>
 				<?php foreach ($schedule as $course): ?>
 				<tr>
-					<td class="course-code"><?= e($course['course_ID']) ?></td>
-					<td><?= e($course['course_Name']) ?></td>
+
+    <?php
+    $courseCrn = (int) ($course['CRN'] ?? 0);
+    $courseUrl = 'course-details.php?crn=' . $courseCrn;
+    ?>
+    <td class="course-code">
+        <?php if ($courseCrn > 0): ?>
+            <a class="overview-course-link"
+               href="<?= e($courseUrl) ?>">
+                <?= $courseCrn ?>
+            </a>
+        <?php else: ?>
+            —
+        <?php endif; ?>
+    </td>
+
+    <td class="course-code">
+        <?php if ($courseCrn > 0): ?>
+            <a class="overview-course-link"
+               href="<?= e($courseUrl) ?>">
+                <?= e($course['course_ID']) ?>
+            </a>
+        <?php else: ?>
+            <?= e($course['course_ID']) ?>
+        <?php endif; ?>
+    </td>
+
+
+    <td>
+        <?php if ($courseCrn > 0): ?>
+            <a class="overview-course-link"
+               href="<?= e($courseUrl) ?>">
+                <?= e($course['course_Name']) ?>
+            </a>
+        <?php else: ?>
+            <?= e($course['course_Name']) ?>
+        <?php endif; ?>
+    </td>
+
 					<td><?= isset($course['section_No']) ? e(str_pad((string) $course['section_No'], 3, '0', STR_PAD_LEFT)) : '—' ?></td>
 					<td><?= e((string) $course['course_Credits']) ?></td>
+					<td><?= e($course['published_midterm'] ?? 'Not published') ?></td>
+					<td><?= e($course['published_final'] ?? 'Not published') ?></td>
 					<td><?= e($course['faculty_Name'] ?: 'Not assigned') ?></td>
+    <td class="overview-faculty-email">
+        <?php
+        $facultyEmail = '';
+        $emailCrn = (int)($course['CRN'] ?? 0);
+
+        if ($emailCrn > 0) {
+            $emailStmt = $pdo->prepare(
+                "SELECT l.user_Email
+                 FROM Course_Section cs
+                 JOIN Login l
+                   ON l.user_ID = cs.faculty_ID
+                 WHERE cs.CRN = ?
+                   AND l.user_Type = 'Faculty'"
+            );
+
+            $emailStmt->execute([$emailCrn]);
+            $facultyEmail = (string)$emailStmt->fetchColumn();
+        }
+        ?>
+
+        <?php if (
+            filter_var($facultyEmail, FILTER_VALIDATE_EMAIL)
+            && preg_match('/@ashford\.edu$/i', $facultyEmail)
+        ): ?>
+            <a href="<?= e('mailto:' . $facultyEmail) ?>">
+                <?= e($facultyEmail) ?>
+            </a>
+        <?php else: ?>
+            Not available
+        <?php endif; ?>
+    </td>
+
 				</tr>
 				<?php endforeach; ?>
 				</tbody>
@@ -212,3 +259,71 @@ $holdCount = count($holds);
 		<?php endif; ?>
 	</section>
 </div>
+
+
+<style>
+.welcome-kicker {
+    margin-bottom: 4px !important;
+}
+
+section[aria-labelledby="current-courses-title"] {
+    margin-top: 12px !important;
+    width: 100% !important;
+    grid-column: 1 / -1 !important;
+}
+</style>
+
+<style id="student-overview-course-links">
+
+.student-overview .overview-course-link {
+    color: #1758a5 !important;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.student-overview .overview-course-link:hover,
+.student-overview .overview-course-link:focus-visible {
+    text-decoration: underline;
+}
+
+.student-overview .course-table th,
+.student-overview .course-table td {
+    padding: 8px 12px !important;
+    line-height: 1.3 !important;
+    letter-spacing: normal !important;
+    text-transform: none !important;
+}
+
+.student-overview .course-table th::before,
+.student-overview .course-table th::after {
+    content: none !important;
+    display: none !important;
+}
+
+.student-overview .course-table tbody tr:hover {
+    background: #edf4fc;
+}
+
+.student-overview .course-table td:first-child {
+    white-space: nowrap;
+    width: 90px;
+}
+
+</style>
+
+<style id="overview-faculty-email-style">
+.overview-faculty-email {
+    white-space: nowrap;
+    font-size: 12px !important;
+}
+
+.overview-faculty-email a {
+    color: #1758a5 !important;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.overview-faculty-email a:hover {
+    text-decoration: underline;
+}
+</style>

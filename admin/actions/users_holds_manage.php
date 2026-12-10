@@ -13,6 +13,22 @@ require_write_access();
 
 $action = post_str('action', 20);
 
+// ASHFORD_HOLD_RETURN
+$holdReturnStudentID = post_int('student_id') ?? 0;
+$holdReturnSemester = post_int('semester') ?? 1;
+
+$holdReturnURL = post_str('return_to', 30) === 'degree_audit'
+    ? url('admin/degree-audit.php?student_id='
+        . $holdReturnStudentID
+        . '&semester=' . $holdReturnSemester)
+    : (
+        post_str('return_to', 30) === 'dashboard'
+        ? url('admin/dashboard.php?semester=' . $holdReturnSemester)
+        : url('admin/users.php?view=' . $holdReturnStudentID)
+    );
+
+
+
 if ($action === 'add_hold') {
 
 	$studentID = post_int('student_id') ?? 0;
@@ -83,7 +99,7 @@ if ($action === 'add_hold') {
 			);
 		}
 
-		redirect_with_flash(url('admin/users.php?view=' . $studentID), 'success', 'Hold added.');
+		redirect_with_flash($holdReturnURL, 'success', 'Hold added.');
 
 	} catch (Throwable $e) {
 		$error = 'That hold is already on the student record.';
@@ -100,5 +116,5 @@ if ($action === 'remove_hold') {
 
 	audit_log($pdo, 'Delete', 'Student_Hold', (string) $studentID, "Hold {$holdID} removed");
 
-	redirect_with_flash(url('admin/users.php?view=' . $studentID), 'success', 'Hold removed.');
+	redirect_with_flash($holdReturnURL, 'success', 'Hold removed.');
 }

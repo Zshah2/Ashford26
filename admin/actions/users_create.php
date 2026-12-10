@@ -21,7 +21,6 @@ $values = [
 	'undergraduate_student_type' => post_str('undergraduate_student_type', 20),
 	'faculty_type' => post_str('faculty_type', 20),
 	'faculty_rank' => trim(post_str('faculty_rank', 50)),
-	'specialty' => trim(post_str('specialty', 100)),
 	'office_id' => post_str('office_id', 20),
 	'department_ids' => array_values(array_map('strval', (array) ($_POST['department_ids'] ?? []))),
 	'security_level' => post_str('security_level', 20),
@@ -64,10 +63,18 @@ try {
 	}
 	if ($values['user_role'] === 'Faculty') {
 		$officeID = filter_var($values['office_id'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-		if (!$officeID || !one($pdo, 'SELECT office_ID FROM Office WHERE office_ID = ?', [$officeID])) $fail('Select a valid faculty office.');
-		if (!in_array($values['faculty_type'], ['Full-Time', 'Part-Time'], true) || $values['faculty_rank'] === '' || $values['specialty'] === '') $fail('Complete all required faculty information.');
+		if (!$officeID || !one($pdo, 'SELECT o.office_ID FROM Office o WHERE o.office_ID = ? AND NOT EXISTS (SELECT 1 FROM Faculty f WHERE f.office_ID=o.office_ID)', [$officeID])) $fail('Select an available office that is not assigned to another faculty member.');
+		if (!in_array($values['faculty_type'], ['Full-Time', 'Part-Time'], true) || $values['faculty_rank'] === '') $fail('Complete all required faculty information.');
 		$departmentIDs = array_map(static fn($id) => filter_var($id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: 0, $values['department_ids']);
-		if (!$departmentIDs || count($departmentIDs) > 3 || count(array_unique($departmentIDs)) !== count($departmentIDs) || in_array(0, $departmentIDs, true)) $fail('Assign one to three unique teaching departments.');
+		$departmentCount = count($departmentIDs);
+		$validDepartmentCount = $values['faculty_type'] === 'Part-Time'
+			? $departmentCount === 1
+			: $departmentCount >= 1 && $departmentCount <= 3;
+		if (!$validDepartmentCount || count(array_unique($departmentIDs)) !== $departmentCount || in_array(0, $departmentIDs, true)) {
+			$fail($values['faculty_type'] === 'Part-Time'
+				? 'Assign exactly one teaching department to part-time faculty.'
+				: 'Assign one to three teaching departments to full-time faculty.');
+		}
 		$marks = implode(',', array_fill(0, count($departmentIDs), '?'));
 		if (count(all_rows($pdo, "SELECT dept_ID FROM Department WHERE dept_ID IN ($marks)", $departmentIDs)) !== count($departmentIDs)) $fail('One or more selected teaching departments are invalid.');
 	}

@@ -21,7 +21,11 @@ $decision = trim((string)($_POST['decision'] ?? ''));
 $reviewNotes = trim((string)($_POST['review_notes'] ?? ''));
 $semesterID = filter_var($_POST['semester_id'] ?? null, FILTER_VALIDATE_INT);
 $semesterID = $semesterID !== false && $semesterID > 0 ? (int)$semesterID : 0;
-$returnURL = url('admin/enrollments.php') . ($semesterID > 0 ? '?semester=' . $semesterID : '');
+$returnPage = ($_POST['return_to'] ?? '') === 'dashboard'
+    ? 'admin/dashboard.php'
+    : 'admin/enrollments.php';
+
+$returnURL = url($returnPage) . ($semesterID > 0 ? '?semester=' . $semesterID : '');
 $finish = static function (string $type, string $message) use ($returnURL): never {
 	redirect_with_flash($returnURL, $type, $message);
 };
@@ -34,6 +38,39 @@ if (mb_strlen($reviewNotes) > 500 || ($decision === 'reject' && $reviewNotes ===
 
 try {
 	$pdo->beginTransaction();
+    $archived = one($pdo, "SELECT * FROM Final_Grade_Correction_Request
+        WHERE request_ID=? AND archived_demo_semester_ID IS NOT NULL FOR UPDATE", [$requestID]);
+    if ($archived) {
+        if ($archived['status'] !== 'Pending') throw new DomainException('This request is no longer pending.');
+        if ($decision === 'approve') {
+            $column = match ($archived['grade_component']) {
+                'Midterm' => 'midterm_grade',
+                'Final' => 'final_grade',
+                default => throw new DomainException('Invalid archived grade component.'),
+            };
+            $replacement = $archived['requested_grade'];
+            if ($archived['requested_action'] !== 'Change' || !array_key_exists((string)$replacement, grade_point_scale())) {
+                throw new DomainException('Invalid archived replacement grade.');
+            }
+            $update = $pdo->prepare("UPDATE Archived_Demo_Grade SET {$column}=?
+                WHERE student_ID=? AND CRN=? AND semester_ID=? AND {$column}=?");
+            $update->execute([$replacement, $archived['student_ID'], $archived['CRN'],
+                $archived['archived_demo_semester_ID'], $archived['original_Grade']]);
+            if ($update->rowCount() !== 1) throw new DomainException('The demo grade changed after submission.');
+        }
+        $status = $decision === 'approve' ? 'Approved' : 'Rejected';
+        $pdo->prepare("UPDATE Final_Grade_Correction_Request
+            SET status=?,reviewed_By=?,reviewed_At=NOW(),review_notes=? WHERE request_ID=?")
+            ->execute([$status, $adminID, $reviewNotes, $requestID]);
+        $details = sprintf('%s archived demo %s correction for student %d, CRN %d, term %d: %s → %s.',
+            $status, $archived['grade_component'], $archived['student_ID'], $archived['CRN'],
+            $archived['archived_demo_semester_ID'], $archived['original_Grade'], $archived['requested_grade']);
+        $pdo->prepare("INSERT INTO Audit_Log (actor_User_ID,action,entity_Type,entity_ID,details,ip_Address)
+            VALUES (?,?,'Grade_Correction',?,?,?)")
+            ->execute([$adminID, $decision === 'approve' ? 'Approve' : 'Reject', $requestID, $details, $_SERVER['REMOTE_ADDR'] ?? '']);
+        $pdo->commit();
+        $finish('success', "$status archived demo correction.");
+    }
 	$request = one(
 		$pdo,
 		"SELECT r.*,e.semester_ID,e.Grade AS legacy_final,e.midterm_Grade AS legacy_midterm,
@@ -57,7 +94,7 @@ try {
 			|| !in_array((string)$request['requested_action'], ['Change','Remove'], true)) {
 			throw new DomainException('This is an earlier request without a grade component or requested value and cannot be approved automatically.');
 		}
-		[$submittedInWindow, $deadlineMessage] = grade_correction_deadline_status(
+		[$submittedInWindow, $deadlineMessage] = faculty_grade_request_window_status(
 			$pdo,
 			(int) $request['CRN'],
 			(string) $request['created_At']

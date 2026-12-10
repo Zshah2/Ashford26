@@ -36,7 +36,7 @@ $semesterOverviewStats = $term
 		'faculty' => ['full_time' => 0, 'part_time' => 0],
 	];
 $recentSections = $term ? all_rows($pdo, '
-    SELECT cs.CRN, c.course_Name, cs.section_No, cs.is_Cancelled, s.semester_Name,
+    SELECT cs.CRN, c.course_ID, c.course_Name, cs.section_No, cs.is_Cancelled, s.semester_Name,
            cs.available_Seats, COALESCE((
                SELECT COUNT(*) FROM Enrollment en WHERE en.CRN = cs.CRN
                AND en.semester_ID = cs.semester_ID
@@ -78,57 +78,139 @@ page_start('University Overview', 'Admin', 'dashboard.php');
 @media(max-width:760px){.ao-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.ao-summary{grid-template-columns:1fr}.ao-stat{min-height:88px;padding:14px}.ao-stat-icon{width:48px;height:48px;flex-basis:48px}.ao-card{padding:12px}.ao-overview-metrics{grid-template-columns:1fr}}
 </style>
+
+<style id="ashford-compact-admin-overview">
+.ao-wrap {
+    max-width:none;
+    gap:14px;
+}
+.ao-header {
+    margin-top:0;
+    padding:4px 0;
+}
+.ao-semester-filter {
+    display:flex;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+}
+.ao-semester-filter label {
+    font-size:14px;
+    font-weight:650;
+    color:#112f60;
+}
+.ao-semester-filter select {
+    min-width:170px;
+    height:36px;
+    padding:5px 10px;
+    border:1px solid #cbd5e1;
+    border-radius:6px;
+    background:white;
+    font-size:14px;
+}
+.ao-card {
+    padding:15px;
+}
+.ao-card th,
+.ao-card td {
+    padding:7px 9px;
+    font-size:13px;
+}
+.ao-card h3 {
+    margin:0 0 10px;
+}
+.ao-card th::before,
+.ao-card th::after {
+    display:none!important;
+}
+.ao-card td:first-child {
+    white-space:nowrap;
+}
+</style>
+
 <div class="ao-wrap">
-  <header class="ao-header">
-    <p class="ao-muted">Academic administration at a glance.</p>
-    <span class="ao-tag"><?= e('Security Level ' . $ashfordAdminLevel . ' — ' . ashford_admin_level_name($ashfordAdminLevel)) ?></span>
-  </header>
-<section class="ao-summary" aria-label="University statistics">
-    <article class="ao-stat"><span class="ao-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 10-5 10 5-10 5L2 8Z"/><path d="M6 10v5c3.7 2.8 8.3 2.8 12 0v-5M22 8v7"/></svg></span><span class="ao-stat-copy"><span class="ao-stat-label">Students Enrolled (<?= e((string) ($term['semester_Name'] ?? 'Selected semester')) ?>)</span><strong><?= number_format((int)($semesterOverviewStats['students']['full_time'] ?? 0) + (int)($semesterOverviewStats['students']['part_time'] ?? 0)) ?></strong></span></article>
-    <article class="ao-stat"><span class="ao-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span><span class="ao-stat-copy"><span class="ao-stat-label">Faculty Teaching (<?= e((string) ($term['semester_Name'] ?? 'Selected semester')) ?>)</span><strong><?= number_format((int)($semesterOverviewStats['faculty']['full_time'] ?? 0) + (int)($semesterOverviewStats['faculty']['part_time'] ?? 0)) ?></strong></span></article>
-    <article class="ao-stat"><span class="ao-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/></svg></span><span class="ao-stat-copy"><span class="ao-stat-label">Course Offerings Available</span><strong><?= number_format((int)($semesterOverviewStats['sections']['active'] ?? 0)) ?></strong></span></article>
-    <article class="ao-stat"><span class="ao-stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M9 14l6 6m0-6-6 6"/></svg></span><span class="ao-stat-copy"><span class="ao-stat-label">Course Offerings Canceled</span><strong><?= number_format((int)($semesterOverviewStats['sections']['cancelled'] ?? 0)) ?></strong></span></article>
-</section>
-  <section class="ao-card" aria-labelledby="dashboard-semester-overview-heading">
-    <div class="ao-term">
-      <div>
-        <h3 id="dashboard-semester-overview-heading">Semester Overview</h3>
-        <p class="ao-muted" data-overview-semester><?= e((string) ($term['semester_Name'] ?? 'Selected semester')) ?></p>
-        <span class="ao-overview-state" data-overview-state role="status" aria-live="polite"></span>
-      </div>
-      <form method="get" action="dashboard.php" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <label for="dashboard-semester">Semester</label>
-        <select id="dashboard-semester" name="semester" data-stats-url="<?= e(app_base_path() . '/admin/actions/dashboard_semester_stats.php') ?>" style="padding:8px;border:1px solid #d0d5dd;border-radius:8px">
-          <?php foreach ($dashboardTerms as $dashboardTerm): ?>
-            <option value="<?= (int)$dashboardTerm['semester_ID'] ?>" <?= $dashboardSemesterID === (int)$dashboardTerm['semester_ID'] ? 'selected' : '' ?>><?= e($dashboardTerm['semester_Name']) ?></option>
-          <?php endforeach; ?>
+
+<header class="ao-header">
+    <form method="get" action="dashboard.php"
+          class="ao-semester-filter">
+
+        <label for="dashboard-semester">
+            Semester
+        </label>
+
+        <select id="dashboard-semester"
+                name="semester"
+                onchange="this.form.submit()">
+
+            <?php foreach ($dashboardTerms as $dashboardTerm): ?>
+                <option
+                    value="<?= (int)$dashboardTerm['semester_ID'] ?>"
+                    <?= $dashboardSemesterID === (int)$dashboardTerm['semester_ID'] ? 'selected' : '' ?>>
+                    <?= e($dashboardTerm['semester_Name']) ?>
+                </option>
+            <?php endforeach; ?>
+
         </select>
-        <button type="submit" class="btn small">View</button>
-      </form>
-      <a class="ao-link" href="<?= e(app_base_path() . '/admin/master-schedule.php?semester=' . $dashboardSemesterID) ?>">View Master Schedule</a>
-    </div>
-    <dl class="ao-overview-metrics" data-overview-stats aria-busy="false">
-      <div class="ao-overview-metric"><dt>Course offerings available</dt><dd data-stat="active-sections"><?= number_format($semesterOverviewStats['sections']['active']) ?></dd></div>
-      <div class="ao-overview-metric"><dt>Course offerings canceled</dt><dd data-stat="canceled-sections"><?= number_format($semesterOverviewStats['sections']['cancelled']) ?></dd></div>
-      <div class="ao-overview-metric"><dt>Full-Time students</dt><dd data-stat="full-time-students"><?= number_format($semesterOverviewStats['students']['full_time']) ?></dd></div>
-      <div class="ao-overview-metric"><dt>Part-Time students</dt><dd data-stat="part-time-students"><?= number_format($semesterOverviewStats['students']['part_time']) ?></dd></div>
-      <div class="ao-overview-metric"><dt>Full-Time faculty</dt><dd data-stat="full-time-faculty"><?= number_format($semesterOverviewStats['faculty']['full_time']) ?></dd></div>
-      <div class="ao-overview-metric"><dt>Part-Time faculty</dt><dd data-stat="part-time-faculty"><?= number_format($semesterOverviewStats['faculty']['part_time']) ?></dd></div>
-    </dl>
-  </section>
+
+        <noscript>
+            <button type="submit" class="btn small">View</button>
+        </noscript>
+
+        <a class="ao-link"
+           href="<?= e(app_base_path() . '/admin/master-schedule.php?semester=' . $dashboardSemesterID) ?>">
+            View Master Schedule
+        </a>
+    </form>
+
+    <span class="ao-tag">
+        <?= e('Security Level ' . $ashfordAdminLevel . ' — ' . ashford_admin_level_name($ashfordAdminLevel)) ?>
+    </span>
+</header>
+
+
+  <?php require __DIR__ . '/partials/dashboard_approvals.php'; ?>
+  <?php require __DIR__ . '/partials/dashboard_attendance_corrections.php'; ?>
+  <?php require __DIR__ . '/partials/dashboard_holds.php'; ?>
+
+
   <section class="ao-card">
-    <div class="ao-term"><h3>Recent Course Sections — <?= e((string) ($term['semester_Name'] ?? 'No semester selected')) ?></h3>
-      <a class="ao-link" href="<?= e(app_base_path() . '/admin/sections.php') ?>">View All Sections</a></div>
-    <div class="table-wrap" style="overflow-x:auto"><table>
-      <thead><tr><th>CRN</th><th>Course</th><th>Section</th><th>Semester</th><th>Actual Enrollment</th><th>Seats Remaining</th><th>Status</th></tr></thead>
+    <div class="ao-term"><h3>Course Sections — <?= e((string) ($term['semester_Name'] ?? 'No semester selected')) ?></h3>
+      <a class="ao-link" href="<?= e(app_base_path() . '/admin/sections.php?semester=' . $dashboardSemesterID) ?>">View All Sections</a></div>
+    <div class="table-wrap" style="overflow-x:auto"><table data-as-ui-ready="1" data-ashford-enhanced="1">
+      <thead><tr><th>CRN</th><th>Course ID</th><th>Course Name</th><th>Section</th><th>Semester</th><th>Actual Enrollment</th><th>Seats Remaining</th><th>Status</th></tr></thead>
       <tbody>
-      <?php if (!$recentSections): ?><tr><td colspan="7">No sections available.</td></tr>
+      <?php if (!$recentSections): ?><tr><td colspan="8">No sections available.</td></tr>
       <?php else: foreach ($recentSections as $section): ?>
-        <tr><td><?= e((string)$section['CRN']) ?></td>
-        <td><?= e((string)$section['course_Name']) ?></td>
+        <tr><td>
+        <a href="<?= e(url('admin/sections.php?semester='
+            . $dashboardSemesterID
+            . '&search=' . (int)$section['CRN'])) ?>">
+            <?= (int)$section['CRN'] ?>
+        </a>
+    </td>
+        <td>
+        <button type="button"
+                class="ao-course-link"
+                data-course-prereq="<?= e($section['course_ID']) ?>">
+            <?= e($section['course_ID']) ?>
+        </button>
+    </td>
+    <td>
+        <button type="button"
+                class="ao-course-link"
+                data-course-prereq="<?= e($section['course_ID']) ?>">
+            <?= e($section['course_Name']) ?>
+        </button>
+    </td>
         <td><?= e(str_pad((string)$section['section_No'], 2, '0', STR_PAD_LEFT)) ?></td>
         <td><?= e((string)$section['semester_Name']) ?></td>
-        <td><?= e((int)$section['display_enrolled']) ?></td>
+        <td>
+        <a href="<?= e(url('admin/sections.php?semester='
+            . $dashboardSemesterID
+            . '&search=' . (int)$section['CRN'])) ?>">
+            <?= (int)$section['display_enrolled'] ?>
+        </a>
+    </td>
         <td><?= e((int)$section['available_Seats']) ?></td>
         <td><?= e((int)$section['is_Cancelled'] === 1 ? 'Cancelled' : 'Active') ?></td></tr>
       <?php endforeach; endif; ?>
@@ -136,72 +218,129 @@ page_start('University Overview', 'Admin', 'dashboard.php');
     </table></div>
   </section>
 </div>
+
+
+<!-- ASHFORD_OVERVIEW_COURSE_LINKS -->
+
+<style>
+.ao-course-link {
+    border:0;
+    background:none;
+    padding:0;
+    color:#20568c;
+    font:inherit;
+    text-align:left;
+    text-decoration:underline;
+    cursor:pointer;
+}
+
+#ashford-course-prereq-dialog {
+    width:min(680px,90vw);
+    max-height:80vh;
+    overflow:auto;
+    padding:24px;
+    border:1px solid #cbd5e1;
+    border-radius:10px;
+    color:#173456;
+    background:white;
+}
+
+#ashford-course-prereq-dialog::backdrop {
+    background:rgba(15,30,50,.48);
+}
+
+.ash-prereq-close {
+    float:right;
+    padding:8px 14px;
+    border:1px solid #cbd5e1;
+    border-radius:6px;
+    background:#edf4fc;
+    cursor:pointer;
+}
+
+.ash-prereq-meta {
+    color:#536783;
+    font-size:13px;
+}
+</style>
+<dialog id="ashford-course-prereq-dialog" class="ash-prereq-dialog" aria-labelledby="ashford-prereq-heading">
+  <button type="button" class="ash-prereq-close" data-close-prereq>Close</button>
+  <h2 id="ashford-prereq-heading">Course information</h2>
+  <div id="ashford-prereq-body" role="status">Loading...</div>
+</dialog>
 <script>
-document.addEventListener('DOMContentLoaded', () => {
-  const semesterSelect = document.getElementById('dashboard-semester');
-  const overview = document.querySelector('[data-overview-stats]');
-  const status = document.querySelector('[data-overview-state]');
-  const semesterLabel = document.querySelector('[data-overview-semester]');
-  const scheduleLink = document.querySelector('.ao-card .ao-link[href*="master-schedule.php"]');
-  if (!semesterSelect || !overview || !status) return;
-
-  const fields = {
-    activeSections: overview.querySelector('[data-stat="active-sections"]'),
-    canceledSections: overview.querySelector('[data-stat="canceled-sections"]'),
-    fullTimeStudents: overview.querySelector('[data-stat="full-time-students"]'),
-    partTimeStudents: overview.querySelector('[data-stat="part-time-students"]'),
-    fullTimeFaculty: overview.querySelector('[data-stat="full-time-faculty"]'),
-    partTimeFaculty: overview.querySelector('[data-stat="part-time-faculty"]')
-  };
-  let requestController = null;
-  const format = value => Number(value).toLocaleString();
-
-  semesterSelect.addEventListener('change', async () => {
-    if (requestController) requestController.abort();
-    const controller = new AbortController();
-    requestController = controller;
-    const requestedSemester = semesterSelect.value;
-    const endpoint = new URL(semesterSelect.dataset.statsUrl, window.location.href);
-    endpoint.searchParams.set('semester', requestedSemester);
-    overview.setAttribute('aria-busy', 'true');
-    status.dataset.state = 'loading';
-    status.textContent = 'Updating statistics…';
-
+(function () {
+  const dialog = document.getElementById('ashford-course-prereq-dialog');
+  const heading = document.getElementById('ashford-prereq-heading');
+  const body = document.getElementById('ashford-prereq-body');
+  const close = dialog.querySelector('[data-close-prereq]');
+  let activeRequest = null;
+  function add(tag, parent, content, className) {
+    const el = document.createElement(tag);
+    if (content !== undefined) el.textContent = String(content);
+    if (className) el.className = className;
+    parent.appendChild(el);
+    return el;
+  }
+  document.addEventListener('click', async function (event) {
+    const button = event.target.closest('button[data-course-prereq]');
+    if (!button) return;
+    const courseId = button.getAttribute('data-course-prereq');
+    if (activeRequest) activeRequest.abort();
+    activeRequest = new AbortController();
+    heading.textContent = courseId;
+    body.replaceChildren();
+    add('p', body, 'Loading course details...');
+    if (!dialog.open) dialog.showModal();
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch('course-prerequisites.php?course_ID=' + encodeURIComponent(courseId), {
         credentials: 'same-origin',
-        headers: { Accept: 'application/json' },
-        signal: controller.signal
+        headers: {'Accept': 'application/json'},
+        signal: activeRequest.signal
       });
-      if (!response.ok) throw new Error('Statistics request failed.');
-      const payload = await response.json();
-      if (!payload.success || String(payload.semester.id) !== requestedSemester) {
-        throw new Error('Invalid statistics response.');
+      const data = await response.json();
+
+      if (response.status === 404) {
+        if (!dialog.open || heading.textContent !== courseId) return;
+        body.replaceChildren();
+        heading.textContent = courseId + ' — Course information unavailable';
+        add('p', body, 'This historical course ID is not in the current course catalog. Prerequisites cannot be verified.');
+        return;
       }
 
-      fields.activeSections.textContent = format(payload.stats.sections.active);
-      fields.canceledSections.textContent = format(payload.stats.sections.cancelled);
-      fields.fullTimeStudents.textContent = format(payload.stats.students.full_time);
-      fields.partTimeStudents.textContent = format(payload.stats.students.part_time);
-      fields.fullTimeFaculty.textContent = format(payload.stats.faculty.full_time);
-      fields.partTimeFaculty.textContent = format(payload.stats.faculty.part_time);
-      if (semesterLabel) semesterLabel.textContent = payload.semester.name;
-      if (scheduleLink) {
-        const scheduleURL = new URL(scheduleLink.href, window.location.href);
-        scheduleURL.searchParams.set('semester', requestedSemester);
-        scheduleLink.href = scheduleURL.toString();
+      if (!response.ok) {
+        throw new Error(data.error || 'Unable to load course details');
       }
-      status.dataset.state = 'success';
-      status.textContent = `Statistics updated for ${payload.semester.name}.`;
+
+      if (!data.course) {
+        throw new Error('Course information unavailable');
+      }
+      if (!dialog.open || heading.textContent !== courseId) return;
+      body.replaceChildren();
+      heading.textContent = data.course.course_ID + ' — ' + data.course.course_Name;
+      add('p', body, data.course.course_Type + ' · ' + data.course.course_Credits + ' credits', 'ash-prereq-meta');
+      if (data.course.course_DSC) add('p', body, data.course.course_DSC);
+      add('h3', body, 'Prerequisites (' + data.prerequisites.length + ')');
+      if (!data.prerequisites.length) {
+        add('p', body, 'No prerequisites required.');
+      } else {
+        const list = add('ol', body);
+        data.prerequisites.forEach(function (p) {
+          const li = add('li', list);
+          add('strong', li, p.course_ID + ' — ' + p.course_Name);
+          add('div', li, p.course_Type + ' · Minimum grade: ' + p.min_Grade_Req + ' or higher');
+        });
+        add('p', body, 'See Course Management for prerequisite group rules.', 'ash-prereq-meta');
+      }
     } catch (error) {
       if (error.name !== 'AbortError') {
-        status.dataset.state = 'error';
-        status.textContent = 'Could not load semester statistics.';
+        body.replaceChildren();
+        add('p', body, error.message || 'Could not load prerequisites.');
       }
-    } finally {
-      if (requestController === controller) overview.setAttribute('aria-busy', 'false');
     }
   });
-});
+  close.addEventListener('click', function () { dialog.close(); });
+  dialog.addEventListener('close', function () { if (activeRequest) activeRequest.abort(); });
+})();
 </script>
 <?php page_end(); ?>

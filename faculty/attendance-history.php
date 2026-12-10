@@ -16,7 +16,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'GET') {
 }
 
 $facultyID = (int) $_SESSION['user_id'];
-$semesterOptions = faculty_attendance_semesters($pdo);
+$semesterOptions = faculty_attendance_semesters($pdo, $facultyID);
 $semesterId = faculty_attendance_selected_semester($semesterOptions, $_GET['semester_ID'] ?? null);
 $semesterName = '';
 $semesterStart = '';
@@ -31,6 +31,7 @@ foreach ($semesterOptions as $option) {
 }
 
 $sections = faculty_attendance_history_sections($pdo, $facultyID, $semesterId);
+$attendanceCorrectionRequests = [];
 $crnParamPresent = array_key_exists('crn', $_GET);
 $rawCrn = trim((string) ($_GET['crn'] ?? ''));
 $requestedCrn = filter_var($_GET['crn'] ?? null, FILTER_VALIDATE_INT);
@@ -58,6 +59,17 @@ foreach ($sections as $assignedSection) {
 	}
 }
 
+if ($section !== null) {
+	$attendanceCorrectionRequests = all_rows($pdo,
+		"SELECT request_ID,student_ID,attendance_Date,original_status,requested_status,
+		        reason,status,review_notes,created_At,reviewed_At,attendance_Source
+		 FROM Archived_Demo_Attendance_Correction_Request
+		 WHERE faculty_ID=? AND CRN=? AND semester_ID=?
+		 ORDER BY created_At DESC,request_ID DESC LIMIT 10",
+		[$facultyID,$crn,$semesterId]
+	);
+}
+
 $today = new DateTimeImmutable('now', new DateTimeZone('America/New_York'));
 $statusNames = ['Present', 'Absent', 'Late', 'Excused'];
 $emptyTotals = array_fill_keys($statusNames, 0);
@@ -68,12 +80,60 @@ $meetingCounts = ['scheduled' => 0, 'completed' => 0, 'recorded' => 0, 'unrecord
 $selectedDate = null;
 $invalidDateSelection = false;
 $selectedRoster = [];
+$isDemoAttendance = false;
 $submission = null;
 $monthParam = is_string($_GET['month'] ?? null) ? trim($_GET['month']) : '';
 $selectedMonth = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $monthParam) ? $monthParam : '';
+$isOfficialFall2026 = $section !== null
+	&& (string)($section['semester_Name'] ?? '') === 'Fall 2026'
+	&& !empty($section['has_official_attendance']);
 
 if ($section !== null && !$accessDenied) {
-	$sessions = faculty_attendance_session_list($pdo, $section, $today);
+	$isDemoAttendance = !empty($section['has_demo_attendance']) && !$isOfficialFall2026;
+	$demoAttendanceRows = [];
+	if ($isDemoAttendance) {
+		$demoAttendanceRows = all_rows($pdo,
+			"SELECT a.student_ID,u.first_Name,u.middle_Name,u.last_Name,a.course_ID,
+			        a.attendance_Date,a.Present_Absent
+			 FROM Archived_Demo_Attendance a
+			 JOIN User u ON u.user_ID=a.student_ID AND u.user_Type='Student'
+			 WHERE a.CRN=? AND a.semester_ID=?
+			 ORDER BY a.attendance_Date DESC,u.last_Name,u.first_Name,a.student_ID",
+			[$crn,$semesterId]
+		);
+		$slotIds = array_values(array_filter([
+			(int)($section['time_Slot_ID'] ?? 0),
+			(int)($section['time_Slot_ID_2'] ?? 0),
+		]));
+		$startTime = '09:00:00';
+		$endTime = '09:50:00';
+		if ($slotIds) {
+			$slotMarks = implode(',',array_fill(0,count($slotIds),'?'));
+			$slotTimes = one($pdo,
+				"SELECT MIN(p.start_Time) AS start_Time,MAX(p.end_Time) AS end_Time
+				 FROM Time_Slot_Period tsp JOIN Period p ON p.period_ID=tsp.period_ID
+				 WHERE tsp.time_Slot_ID IN ($slotMarks)",
+				$slotIds
+			);
+			$startTime = (string)($slotTimes['start_Time'] ?? $startTime);
+			$endTime = (string)($slotTimes['end_Time'] ?? $endTime);
+		}
+		$demoDates = array_values(array_unique(array_map(
+			static fn(array $row): string => (string)$row['attendance_Date'],
+			$demoAttendanceRows
+		)));
+		$zone = new DateTimeZone('America/New_York');
+		foreach ($demoDates as $date) {
+			$sessionStart = new DateTimeImmutable($date.' '.$startTime,$zone);
+			$sessionEnd = new DateTimeImmutable($date.' '.$endTime,$zone);
+			$sessions[] = [
+				'attendance_Date'=>$date,'start'=>$sessionStart,'end'=>$sessionEnd,
+				'is_completed'=>true,'is_makeup'=>false,'reason'=>null,
+			];
+		}
+	} else {
+		$sessions = faculty_attendance_session_list($pdo, $section, $today);
+	}
 	usort($sessions, static fn(array $left, array $right): int => strcmp($right['attendance_Date'], $left['attendance_Date']));
 	$meetingCounts['scheduled'] = count($sessions);
 	$completedSessions = array_values(array_filter($sessions, static fn(array $session): bool => $session['is_completed']));
@@ -84,7 +144,7 @@ if ($section !== null && !$accessDenied) {
 		$dateOptions[$session['attendance_Date']] = ['attendance_Date' => $session['attendance_Date'], 'record_count' => 0, 'totals' => $emptyTotals];
 	}
 	if ($validDates !== []) {
-		$allAttendanceRows = all_rows($pdo,
+		$allAttendanceRows = $isDemoAttendance ? $demoAttendanceRows : all_rows($pdo,
 			"SELECT a.student_ID, u.first_Name, u.middle_Name, u.last_Name, a.course_ID, a.attendance_Date, a.Present_Absent
 			 FROM Attendance a JOIN User u ON u.user_ID=a.student_ID AND u.user_Type='Student'
 			 WHERE a.CRN=?
@@ -118,7 +178,7 @@ if ($section !== null && !$accessDenied) {
 			$studentTotals[$studentID][$status]++;
 		}
 		$historyRows = $validRows;
-		$submittedDates = all_rows($pdo, 'SELECT attendance_Date FROM Attendance_Submission WHERE CRN=? AND semester_ID=?', [$crn, $semesterId]);
+		$submittedDates = $isDemoAttendance ? [] : all_rows($pdo, 'SELECT attendance_Date FROM Attendance_Submission WHERE CRN=? AND semester_ID=?', [$crn, $semesterId]);
 		foreach ($submittedDates as $submitted) if (isset($validDates[(string) $submitted['attendance_Date']])) $recordedDateSet[(string) $submitted['attendance_Date']] = true;
 		$meetingCounts['recorded'] = count($recordedDateSet);
 		$meetingCounts['unrecorded'] = max(0, $meetingCounts['completed'] - $meetingCounts['recorded']);
@@ -140,7 +200,7 @@ if ($selectedDate === null) {
 if ($selectedDate !== null) {
 	$selectedRows = array_values(array_filter($historyRows, static fn(array $row): bool => (string) $row['attendance_Date'] === $selectedDate));
 	foreach ($selectedRows as $row) $selectedTotals[(string) $row['Present_Absent']]++;
-	$selectedRoster = faculty_attendance_history_roster($pdo, $section, $selectedDate);
+	$selectedRoster = faculty_attendance_history_roster($pdo, $section, $selectedDate, $isDemoAttendance);
 	$submission = faculty_attendance_submission($pdo, $crn, $semesterId, $selectedDate);
 }
 $attendancePercent = static function (array $totals): ?int {
@@ -161,194 +221,952 @@ foreach ($displayExceptions as $row) {
 	$exceptionGroups[$key]['rows'][] = $row;
 }
 
-page_start('Previous Attendance Records', 'Faculty', 'attendance-history.php');
+
+$tz = new DateTimeZone('America/New_York');
+
+$availableWeeks = [];
+$weeklyDates = [];
+$weeklyStudents = [];
+$weeklyAttendance = [];
+
+foreach ($completedSessions as $session) {
+    $date = (string)$session['attendance_Date'];
+    $monday = (new DateTimeImmutable($date, $tz))
+        ->modify('Monday this week')
+        ->format('Y-m-d');
+
+    $availableWeeks[$monday] = true;
+}
+
+$weeks = array_keys($availableWeeks);
+sort($weeks);
+
+$requestedWeek = is_string($_GET['week'] ?? null)
+    ? $_GET['week'] : '';
+
+// Open the most recent week with actual marks. Unmarked meetings remain
+// accessible using the week arrows.
+$recordedWeeks = [];
+foreach ($historyRows as $record) {
+    $monday = (new DateTimeImmutable($record['attendance_Date'], $tz))
+        ->modify('Monday this week')->format('Y-m-d');
+    $recordedWeeks[$monday] = true;
+}
+$defaultWeeks = array_values(array_intersect($weeks, array_keys($recordedWeeks)));
+$selectedWeek = in_array($requestedWeek, $weeks, true)
+    ? $requestedWeek
+    : ($defaultWeeks ? end($defaultWeeks) : ($weeks ? end($weeks) : ''));
+
+$previousWeek = null;
+$nextWeek = null;
+$weekLabel = '';
+
+if ($selectedWeek !== '') {
+
+    $weekIndex = array_search($selectedWeek, $weeks, true);
+
+    $previousWeek = $weeks[$weekIndex - 1] ?? null;
+    $nextWeek = $weeks[$weekIndex + 1] ?? null;
+
+    $weekStart = new DateTimeImmutable($selectedWeek, $tz);
+    $weekEnd = $weekStart->modify('+6 days');
+
+    $weekLabel = $weekStart->format('M j')
+        . ' – ' . $weekEnd->format('M j, Y');
+
+    foreach ($completedSessions as $session) {
+
+        $date = (string)$session['attendance_Date'];
+
+        if ($date >= $weekStart->format('Y-m-d')
+            && $date <= $weekEnd->format('Y-m-d')) {
+
+            $weeklyDates[$date] = $session;
+        }
+    }
+
+    ksort($weeklyDates);
+
+    if ($section !== null && !$accessDenied) {
+
+        foreach ($weeklyDates as $date => $session) {
+
+			$rows = faculty_attendance_history_roster(
+				$pdo, $section, $date, $isDemoAttendance
+            );
+
+            foreach ($rows as $row) {
+
+                $studentID = (int)$row['student_ID'];
+
+                $studentName = trim(implode(' ', array_filter([
+                    (string)$row['first_Name'],
+                    (string)($row['middle_Name'] ?? ''),
+                    (string)$row['last_Name']
+                ], static fn($part) => trim($part) !== '')));
+
+                $weeklyStudents[$studentID] = [
+                    'id' => $studentID,
+                    'name' => $studentName,
+                    'last' => (string)$row['last_Name']
+                ];
+
+                $status = (string)($row['Present_Absent'] ?? '');
+
+                $weeklyAttendance[$studentID][$date] =
+                    in_array($status, $statusNames, true)
+                    ? $status : 'Not Recorded';
+            }
+        }
+    }
+}
+
+$currentEnrollmentIDs = null;
+if ($section !== null && !$accessDenied && empty($section['is_Cancelled'])
+    && in_array($semesterName, ['Fall 2026', 'Spring 2027'], true)) {
+    $currentEnrollmentIDs = array_fill_keys(array_column(all_rows(
+        $pdo, 'SELECT student_ID FROM Enrollment WHERE CRN=? AND semester_ID=?',
+        [$crn, $semesterId]
+    ), 'student_ID'), true);
+}
+
+uasort($weeklyStudents, static function ($a, $b) {
+    return strcasecmp($a['last'], $b['last'])
+        ?: strcasecmp($a['name'], $b['name'])
+        ?: ($a['id'] <=> $b['id']);
+});
+
+$weekUrl = static function ($week) use ($semesterId, $crn) {
+    return url('faculty/attendance-history.php?' .
+        http_build_query([
+            'semester_ID' => $semesterId,
+            'crn' => $crn,
+            'week' => $week
+        ]));
+};
+
+page_start(
+    'Previous Attendance Records',
+    'Faculty',
+    'attendance-history.php'
+);
+
 flash();
+
 $attendanceTabSemester = $semesterId;
 $attendanceTabCrn = $crn;
 $activeAttendanceTab = 'history';
+
 require __DIR__ . '/partials/attendance_tabs.php';
 ?>
-<main class="faculty-attendance-history">
-	<style>
-	.faculty-attendance-history{--history-navy:#12365f;--history-blue:#155a9b;--history-line:#d5e0ec;max-width:1320px;margin:0 auto 28px;padding:0 18px;color:#172b45}
-	.faculty-attendance-history *{box-sizing:border-box}
-	.fa-history-heading{margin:4px 0 16px}
-	.fa-history-heading h1{margin:0;color:var(--history-navy);font-size:26px;line-height:1.2}
-	.fa-history-heading p{margin:7px 0 0;color:#5a6e85;font-size:14px}
-	.fa-history-readonly{display:inline-flex;align-items:center;margin-top:12px;padding:5px 9px;border:1px solid #bfd4e9;border-radius:999px;background:#eef5fb;color:#164a7a;font-size:12px;font-weight:750}
-	.fa-history-panel{margin:16px 0;padding:18px;border:1px solid var(--history-line);border-radius:12px;background:#fff;box-shadow:0 2px 7px rgba(22,48,78,.045)}
-	.fa-history-filters{display:grid;grid-template-columns:minmax(150px,.7fr) minmax(230px,1.2fr) minmax(180px,.8fr) minmax(220px,1fr) auto;gap:12px;align-items:end}
-	.fa-history-field{display:grid;gap:6px;min-width:0}
-	.fa-history-field label{font-size:13px;font-weight:700;color:#344c68}
-	.fa-history-field select{width:100%;min-height:43px;padding:9px 11px;border:1px solid #bdcbd9;border-radius:8px;background:#fff;color:#1c2f46;font:inherit;font-size:14px}
-	.fa-history-filters .btn{min-height:43px;padding:9px 16px;white-space:nowrap}
-	.fa-history-state{padding:14px 16px;border:1px solid var(--history-line);border-radius:9px;background:#f7f9fc;color:#455c76}
-	.fa-history-state.error{border-color:#f0c4c0;background:#fff7f6;color:#873b34}
-	.fa-history-toggle{display:inline-flex;align-items:center;gap:7px;min-height:40px;margin:14px 0 0;padding:8px 13px;border:1px solid #9eb8d3;border-radius:8px;background:#f2f7fc;color:#174875;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
-	.fa-history-toggle:hover{background:#e7f0fa}
-	.fa-history-toggle:focus-visible{outline:3px solid #79a9dc;outline-offset:2px}
-	.fa-history-status{margin:0 0 12px;color:#526882;font-size:13px}
-	.fa-history-status strong{color:#183e68}
-	.fa-history-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0}
-	.fa-history-metric{min-width:0;padding:12px;border:1px solid var(--history-line);border-radius:9px;background:#fff}
-	.fa-history-metric span{display:block;color:#5d7087;font-size:12px;font-weight:650}
-	.fa-history-metric strong{display:block;margin-top:5px;color:#183b63;font-size:21px;line-height:1.15;font-variant-numeric:tabular-nums}
-	.fa-history-metric.is-absent strong{color:#9a3333}
-	.fa-history-metric.is-late strong{color:#82520a}
-	.fa-history-metric.is-excused strong{color:#2d5994}
-	.fa-history-section-title{margin:22px 0 8px;color:#173b63;font-size:17px}
-	.fa-history-table-wrap{max-width:100%;overflow:auto;border:1px solid var(--history-line);border-radius:9px;background:#fff}
-	.fa-history-table{width:100%;min-width:790px;border-collapse:collapse}
-	.fa-history-table th,.fa-history-table td{padding:10px 12px;border-bottom:1px solid #e6edf4;text-align:left;vertical-align:top;font-size:13px}
-	.fa-history-table th{background:#f1f5f9;color:#344d68;font-size:12px;font-weight:750;white-space:nowrap}
-	.fa-history-table th[scope="col"]{position:sticky;top:0;z-index:1}
-	.fa-history-table tbody tr:last-child td{border-bottom:0}
-	.fa-history-table .number{text-align:center;font-variant-numeric:tabular-nums}
-	.fa-history-student{font-weight:700;color:#1c3d63}
-	.fa-history-subtle{display:block;margin-top:2px;color:#657991;font-size:12px}
-	.fa-history-status-chip{display:inline-flex;padding:4px 8px;border-radius:999px;font-size:12px;font-weight:750}
-	.fa-history-status-chip.present{background:#eaf6ee;color:#22623b}
-	.fa-history-status-chip.absent{background:#fff0ef;color:#9a3530}
-	.fa-history-status-chip.late{background:#fff6df;color:#80540b}
-	.fa-history-status-chip.excused{background:#edf4ff;color:#2a5592}
-	.fa-history-status-chip.not-recorded{border:1px solid #d5e0ec;background:#f5f7fa;color:#5c6d81}
-	.fa-history-rate{font-weight:800;color:#184c7c;font-variant-numeric:tabular-nums}
-	.fa-history-footnote{margin:9px 0 0;color:#63778e;font-size:12px}
-	@media(max-width:1000px){.fa-history-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.fa-history-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
-	@media(max-width:560px){.faculty-attendance-history{padding:0 12px}.fa-history-panel{padding:13px}.fa-history-heading h1{font-size:23px}.fa-history-filters{grid-template-columns:minmax(0,1fr)}.fa-history-filters .btn{width:100%}.fa-history-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
-	@media(prefers-reduced-motion:reduce){.faculty-attendance-history *{scroll-behavior:auto!important;transition:none!important}}
-	</style>
 
-	<header class="fa-history-heading">
-		<h1>Previous Attendance Records</h1>
-		<p>Review saved attendance for earlier scheduled meetings in your assigned sections.</p>
-		<span class="fa-history-readonly">Read only · past attendance is locked</span>
-	</header>
+<style>
+.ah-card {
+    background:#fff;
+    border:1px solid #dce3ed;
+    border-radius:12px;
+    padding:20px;
+    margin-bottom:20px;
+}
 
-	<?php if ($accessDenied): ?>
-		<p class="fa-history-state error" role="alert">That section is not assigned to your Faculty account.</p>
-	<?php else: ?>
-		<form class="fa-history-panel fa-history-filters" method="get" action="attendance-history.php">
-			<div class="fa-history-field">
-				<label for="history-semester">Semester</label>
-				<select id="history-semester" name="semester_ID" onchange="this.form.elements['crn'].value='';this.form.elements['date'].value='';this.form.requestSubmit();">
-					<?php foreach ($semesterOptions as $option): ?>
-						<option value="<?= (int) $option['semester_ID'] ?>" <?= (int) $option['semester_ID'] === $semesterId ? 'selected' : '' ?>><?= e((string) $option['semester_Name']) ?></option>
-					<?php endforeach; ?>
-				</select>
-			</div>
-			<div class="fa-history-field">
-				<label for="history-crn">Assigned course section</label>
-				<select id="history-crn" name="crn" onchange="this.form.elements['date'].value='';" <?= $sections === [] ? 'disabled' : '' ?>>
-					<?php foreach ($sections as $item): ?>
-						<option value="<?= (int) $item['CRN'] ?>" <?= (int) $item['CRN'] === $crn ? 'selected' : '' ?>><?= e((string) $item['course_ID'] . ' — ' . $item['course_Name'] . ' (CRN ' . $item['CRN'] . ')' . ((int) ($item['is_Cancelled'] ?? 0) === 1 ? ' · Cancelled history' : '')) ?></option>
-					<?php endforeach; ?>
-				</select>
-			</div>
-			<div class="fa-history-field">
-				<label for="history-month">Month</label>
-				<select id="history-month" name="month" onchange="this.form.elements['date'].value='';this.form.requestSubmit();">
-					<option value="">All months</option>
-					<?php foreach (array_keys($months) as $month): ?>
-						<option value="<?= e($month) ?>" <?= $selectedMonth === $month ? 'selected' : '' ?>><?= e((new DateTimeImmutable($month . '-01', new DateTimeZone('America/New_York')))->format('F Y')) ?></option>
-					<?php endforeach; ?>
-				</select>
-			</div>
-			<div class="fa-history-field">
-				<label for="history-date">Previous class date</label>
-				<select id="history-date" name="date" <?= $dateOptions === [] ? 'disabled' : '' ?>>
-					<?php foreach ($completedSessions as $session): ?>
-						<?php $date = $session['attendance_Date']; $dateLabel = (new DateTimeImmutable($date, new DateTimeZone('America/New_York')))->format('l, F j, Y'); $recordCount = (int) ($dateOptions[$date]['record_count'] ?? 0); ?>
-						<option value="<?= e($date) ?>" <?= $date === $selectedDate ? 'selected' : '' ?>><?= e($dateLabel . ' · ' . ($recordCount > 0 ? $recordCount . ' recorded' : 'Not Recorded')) ?></option>
-					<?php endforeach; ?>
-				</select>
-			</div>
-			<button class="btn" type="submit" <?= $sections === [] ? 'disabled' : '' ?>>View Records</button>
-		</form>
+.ah-filters {
+    display:grid;
+    grid-template-columns:1fr 2fr;
+    gap:16px;
+    margin-bottom:18px;
+}
 
-		<?php if ($invalidDateSelection): ?>
-			<p class="fa-history-state error" role="alert">That date is not a completed scheduled meeting for this section. Choose a date from the list.</p>
-		<?php endif; ?>
+.ah-filters label {
+    display:block;
+    font-size:13px;
+    font-weight:600;
+    color:#475569;
+    margin-bottom:6px;
+}
 
-		<?php if ($sections === []): ?>
-			<p class="fa-history-state" role="status">No active course sections or saved attendance history are assigned to you for <?= e($semesterName ?: 'this semester') ?>.</p>
-		<?php elseif ($section === null): ?>
-			<p class="fa-history-state" role="status">Choose one of your assigned sections to view its previous attendance.</p>
-		<?php elseif ($completedSessions === []): ?>
-			<p class="fa-history-state" role="status">No scheduled class meetings have ended yet for <?= e($section['course_ID'] . ' · CRN ' . $crn) ?>.</p>
-		<?php else: ?>
-			<p class="fa-history-status"><strong><?= e($section['course_ID'] . ' — ' . $section['course_Name']) ?></strong> · <?= e($semesterName) ?> · CRN <?= $crn ?> · <?= $meetingCounts['completed'] ?> completed of <?= $meetingCounts['scheduled'] ?> scheduled meetings</p>
-			<div class="fa-history-metrics" aria-label="Attendance summary">
-				<div class="fa-history-metric"><span>Total scheduled meetings</span><strong><?= $meetingCounts['scheduled'] ?></strong></div>
-				<div class="fa-history-metric"><span>Completed meetings</span><strong><?= $meetingCounts['completed'] ?></strong></div>
-				<div class="fa-history-metric"><span>Recorded meetings</span><strong><?= $meetingCounts['recorded'] ?></strong></div>
-				<div class="fa-history-metric"><span>Unrecorded meetings</span><strong><?= $meetingCounts['unrecorded'] ?></strong></div>
-				<div class="fa-history-metric"><span>Present records</span><strong><?= (int) $overallTotals['Present'] ?></strong></div>
-				<div class="fa-history-metric is-absent"><span>Absent records</span><strong><?= (int) $overallTotals['Absent'] ?></strong></div>
-				<div class="fa-history-metric is-late"><span>Late records</span><strong><?= (int) $overallTotals['Late'] ?></strong></div>
-				<div class="fa-history-metric"><span>Attendance rate</span><strong><?= $overallPercent === null ? '—' : $overallPercent . '%' ?></strong></div>
-			</div>
-			<p class="fa-history-footnote">Rate = (Present + Late) ÷ (Present + Absent + Late). Not Recorded and legacy Excused entries are excluded.</p>
-			<p class="fa-history-status" role="status">Previous sessions are permanently read only. Missing attendance is shown as Not Recorded and is never treated as Absent.</p>
-			<button class="fa-history-toggle" type="button" aria-expanded="false" aria-controls="attendance-records">Show Attendance Records</button>
-			<div id="attendance-records" hidden>
+.ah-filters select {
+    width:100%;
+    min-width:0;
+    height:38px !important;
+    padding:7px 10px;
+    border:1px solid #cbd5e1;
+    border-radius:7px;
+    background:#fff;
+    font-size:14px;
+}
 
-			<h2 class="fa-history-section-title">Selected meeting: <?= $selectedDate ? e((new DateTimeImmutable($selectedDate, new DateTimeZone('America/New_York')))->format('l, F j, Y')) : 'None' ?></h2>
-			<div class="fa-history-metrics" aria-label="Selected meeting totals">
-				<div class="fa-history-metric"><span>Roster</span><strong><?= count($selectedRoster) ?></strong></div>
-				<div class="fa-history-metric"><span>Recorded</span><strong><?= count(array_filter($selectedRoster, static fn(array $row): bool => $row['Present_Absent'] !== null)) ?></strong></div>
-				<div class="fa-history-metric"><span>Not Recorded</span><strong><?= count(array_filter($selectedRoster, static fn(array $row): bool => $row['Present_Absent'] === null)) ?></strong></div>
-				<div class="fa-history-metric"><span>Attendance rate</span><strong><?= $selectedPercent === null ? '—' : $selectedPercent . '%' ?></strong></div>
-			</div>
-			<div class="fa-history-table-wrap" role="region" aria-label="Selected meeting roster" tabindex="0">
-				<table class="fa-history-table"><thead><tr><th scope="col">Student</th><th scope="col">Attendance</th><th scope="col">Present</th><th scope="col">Absent</th><th scope="col">Late</th><th scope="col">Excused</th><th scope="col">Attendance rate</th></tr></thead><tbody>
-				<?php foreach ($selectedRoster as $row): ?>
-					<?php $studentID=(int)$row['student_ID']; $totals=$studentTotals[$studentID]??$emptyTotals; $studentPercent=$attendancePercent($totals); $status=$row['Present_Absent']===null?'Not Recorded':(string)$row['Present_Absent']; $statusClass=strtolower(str_replace(' ','-',$status)); $studentName=trim(implode(' ',array_filter([(string)$row['first_Name'],(string)($row['middle_Name']??''),(string)$row['last_Name']],static fn(string $part):bool=>trim($part)!==''))); ?>
-					<tr><td><span class="fa-history-student"><?= e($studentName) ?></span><span class="fa-history-subtle">ID <?= $studentID ?></span></td><td><span class="fa-history-status-chip <?= e($statusClass) ?>"><?= e($status) ?></span></td><td class="number"><?= (int)$totals['Present'] ?></td><td class="number"><?= (int)$totals['Absent'] ?></td><td class="number"><?= (int)$totals['Late'] ?></td><td class="number"><?= (int)$totals['Excused'] ?></td><td class="number"><span class="fa-history-rate"><?= $studentPercent===null?'—':$studentPercent.'%' ?></span></td></tr>
-				<?php endforeach; ?>
-				<?php if ($selectedRoster === []): ?><tr><td colspan="7">No roster or historical attendance records are available for this meeting.</td></tr><?php endif; ?>
-				</tbody></table>
-			</div>
+.ah-course {
+    border-top:1px solid #e2e8f0;
+    padding-top:16px;
+}
 
-			<h2 class="fa-history-section-title">Completed class meetings</h2>
-			<div class="fa-history-table-wrap" role="region" aria-label="All completed class meetings" tabindex="0">
-				<table class="fa-history-table"><thead><tr><th scope="col">Meeting date</th><th scope="col">Session</th><th scope="col">Recorded students</th><th scope="col">Present</th><th scope="col">Absent</th><th scope="col">Late</th><th scope="col">Status</th></tr></thead><tbody>
-				<?php foreach ($displaySessions as $meeting): $date=$meeting['attendance_Date']; $totals=$dateOptions[$date]['totals']??$emptyTotals; $recordCount=(int)($dateOptions[$date]['record_count']??0); ?>
-					<tr><td><a href="?semester_ID=<?= $semesterId ?>&amp;crn=<?= $crn ?>&amp;month=<?= e(substr($date,0,7)) ?>&amp;date=<?= e($date) ?>"><?= e((new DateTimeImmutable($date,new DateTimeZone('America/New_York')))->format('l, F j, Y')) ?></a></td><td><?= e($meeting['start']->format('g:i A') . '–' . $meeting['end']->format('g:i A') . ($meeting['is_makeup'] ? ' · Make-up' : '')) ?></td><td class="number"><?= $recordCount ?></td><td class="number"><?= (int)$totals['Present'] ?></td><td class="number"><?= (int)$totals['Absent'] ?></td><td class="number"><?= (int)$totals['Late'] ?></td><td><?= $recordCount > 0 ? 'Recorded' : 'Not Recorded' ?></td></tr>
-				<?php endforeach; ?>
-				</tbody></table>
-			</div>
-			<?php if ($exceptionGroups !== []): ?>
-				<h2 class="fa-history-section-title">Existing records outside the verified meeting calendar</h2>
-				<p class="fa-history-footnote"><?= count($displayExceptions) ?> saved attendance record(s) are preserved below. They do not count as scheduled meetings or affect the calendar-based attendance percentage.</p>
-				<div class="fa-history-table-wrap" role="region" aria-label="Existing attendance records outside the verified calendar" tabindex="0">
-					<table class="fa-history-table"><thead><tr><th scope="col">Saved date</th><th scope="col">Calendar note</th><th scope="col">Saved records</th><th scope="col">Details</th></tr></thead><tbody>
-					<?php foreach ($exceptionGroups as $group): ?>
-						<tr><td><?= e((new DateTimeImmutable($group['date'],new DateTimeZone('America/New_York')))->format('M j, Y')) ?></td><td><?= e($group['reason']) ?></td><td class="number"><?= count($group['rows']) ?></td><td><details><summary>View saved statuses</summary><ul>
-							<?php foreach ($group['rows'] as $row): $name=trim(implode(' ',array_filter([(string)$row['first_Name'],(string)($row['middle_Name']??''),(string)$row['last_Name']],static fn(string $part):bool=>trim($part)!==''))); ?>
-								<li><?= e($name) ?> (ID <?= (int)$row['student_ID'] ?>): <?= e((string)$row['Present_Absent']) ?></li>
-							<?php endforeach; ?>
-						</ul></details></td></tr>
-					<?php endforeach; ?>
-					</tbody></table>
-				</div>
-			<?php endif; ?>
-			</div>
-		<?php endif; ?>
-	<?php endif; ?>
-</main>
-<link rel="stylesheet" href="<?= e(url('assets/ashford-enhancements/enhancements.css')) ?>">
-<script defer src="<?= e(url('assets/ashford-enhancements/enhancements.js')) ?>"></script>
-<script>
-document.querySelectorAll('.fa-history-toggle[aria-controls="attendance-records"]').forEach((button) => {
-	button.addEventListener('click', () => {
-		const records = document.getElementById(button.getAttribute('aria-controls'));
-		if (!records) return;
-		const show = records.hidden;
-		records.hidden = !show;
-		button.setAttribute('aria-expanded', show ? 'true' : 'false');
-		button.textContent = show ? 'Hide Attendance Records' : 'Show Attendance Records';
-	});
-});
-</script>
+.ah-course h3 {
+    margin:0 0 6px;
+    font-size:18px;
+    color:#173b66;
+}
+
+.ah-meta {
+    font-size:13px;
+    color:#64748b;
+    line-height:1.7;
+}
+
+.ah-week {
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    padding:12px;
+    margin:16px 0;
+    background:#f8fafc;
+    border:1px solid #e2e8f0;
+    border-radius:8px;
+}
+
+.ah-week-title {
+    color:#173b66;
+    font-size:15px;
+    font-weight:700;
+    text-align:center;
+}
+
+.ah-nav {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    min-width:36px;
+    height:34px;
+    border:1px solid #cbd5e1;
+    border-radius:6px;
+    background:#fff;
+    color:#173b66;
+    font-size:20px;
+    text-decoration:none;
+}
+
+.ah-nav:hover {
+    background:#eaf1fa;
+}
+
+.ah-nav-disabled {
+    opacity:.35;
+    cursor:not-allowed;
+}
+
+.ah-readonly {
+    display:flex !important;
+    visibility:visible !important;
+    align-items:center;
+    gap:8px;
+    margin:14px 0;
+    color:#475569;
+    font-size:13px;
+    font-weight:600;
+}
+
+.ah-readonly svg {
+    width:17px;
+    height:17px;
+    flex-shrink:0;
+}
+
+.ah-scroll {
+    overflow-x:auto;
+    border:1px solid #dce3ed;
+    border-radius:8px;
+}
+
+.ah-table {
+    width:100%;
+    min-width:480px;
+    border-collapse:collapse;
+}
+
+.ah-table th,
+.ah-table td {
+    padding:10px 14px !important;
+    height:40px !important;
+    border-bottom:1px solid #e2e8f0;
+    text-align:left;
+    vertical-align:middle;
+    font-size:14px;
+}
+
+.ah-table th {
+    background:#f1f5f9;
+    color:#334155;
+    font-size:13px;
+    font-weight:700;
+    white-space:nowrap;
+}
+
+.ah-table th:first-child {
+    width:20%;
+}
+
+.ah-table th:nth-child(2) {
+    width:36%;
+}
+
+.ah-table .ah-date {
+    text-align:center;
+    white-space:nowrap;
+}
+
+.ah-table tbody tr:last-child td {
+    border-bottom:0;
+}
+
+.ah-table tbody tr:hover {
+    background:#f8fafc;
+}
+
+.ah-name {
+    color:#174d91 !important;
+    font-weight:600;
+    text-decoration:underline;
+}
+
+.ah-value {
+    font-weight:600;
+    font-size:13px;
+}
+
+.ah-present {color:#15803d;}
+.ah-absent {color:#dc2626;}
+.ah-late {color:#b45309;}
+.ah-excused {color:#2563eb;}
+.ah-not-recorded {color:#94a3b8;}
+.ah-not-applicable {color:#94a3b8;}
+
+.ah-empty {
+    padding:18px;
+    color:#64748b;
+    background:#f8fafc;
+    border-radius:8px;
+    font-size:14px;
+}
+
+.ah-exceptions {
+    margin-top:18px;
+    font-size:13px;
+    color:#64748b;
+}
+
+.ah-exceptions summary {
+    cursor:pointer;
+    font-weight:600;
+}
+
+@media(max-width:650px) {
+    .ah-card {padding:12px;}
+    .ah-filters {grid-template-columns:1fr;}
+}
+</style>
+
+<section class="ah-card">
+
+    <?php if ($accessDenied): ?>
+
+        <p class="ah-empty" role="alert">
+            This section is not assigned to your Faculty account.
+        </p>
+
+    <?php else: ?>
+
+        <form class="ah-filters" method="get"
+              action="attendance-history.php">
+
+            <div>
+                <label for="ah-semester">Semester</label>
+
+                <select id="ah-semester" name="semester_ID"
+                    onchange="this.form.elements.crn.value='';
+                              this.form.submit();">
+
+                    <?php foreach ($semesterOptions as $option): ?>
+
+                        <option
+                            value="<?= (int)$option['semester_ID'] ?>"
+                            <?= (int)$option['semester_ID'] === $semesterId
+                                ? 'selected' : '' ?>>
+
+                            <?= e($option['semester_Name']) ?>
+
+                        </option>
+
+                    <?php endforeach; ?>
+
+                </select>
+            </div>
+
+            <div>
+                <label for="ah-crn">Assigned Course</label>
+
+                <select id="ah-crn" name="crn"
+                        onchange="this.form.submit();"
+                        <?= !$sections ? 'disabled' : '' ?>>
+
+                    <?php if (!$sections): ?>
+                        <option value="">No assigned courses</option>
+                    <?php endif; ?>
+
+                    <?php foreach ($sections as $item): ?>
+
+                        <option
+                            value="<?= (int)$item['CRN'] ?>"
+                            <?= (int)$item['CRN'] === $crn
+                                ? 'selected' : '' ?>>
+
+                            <?= e($item['course_ID'] . ' — ' .
+                                $item['course_Name'] .
+                                ' (CRN ' . $item['CRN'] . ')' .
+                                (!empty($item['has_demo_attendance'])
+                                    ? ' · Demo attendance' : '') .
+                                ((int)($item['is_Cancelled'] ?? 0)
+                                    === 1 ? ' · Cancelled' : '')) ?>
+
+                        </option>
+
+                    <?php endforeach; ?>
+
+                </select>
+            </div>
+
+        </form>
+
+        <?php if ($section === null): ?>
+
+            <p class="ah-empty">
+                No assigned course attendance history is available.
+            </p>
+
+        <?php else: ?>
+
+            <div class="ah-course">
+
+                <h3>
+                    <?= e($section['course_ID'] . ' — ' .
+                          $section['course_Name']) ?>
+                </h3>
+
+                <div class="ah-meta">
+                    CRN <?= (int)$crn ?>
+
+                    <?php if (isset($section['section_No'])): ?>
+                        · Section <?= e((string)$section['section_No']) ?>
+                    <?php endif; ?>
+
+                    · <?= e($semesterName) ?>
+
+
+                </div>
+
+                <?php if (!empty($section['has_demo_attendance'])): ?>
+                    <p class="ah-meta">Demo attendance sample · Read-only</p>
+                <?php endif; ?>
+
+                <?php if ($weeklyDates): ?>
+
+                    <?php
+                    $meetingLabels = [];
+
+                    foreach ($weeklyDates as $meeting) {
+                        $meetingLabels[] =
+                            $meeting['start']->format('l') . ' ' .
+                            $meeting['start']->format('g:i A') .
+                            ' – ' .
+                            $meeting['end']->format('g:i A') .
+                            (!empty($meeting['is_makeup'])
+                                ? ' (Make-up)' : '');
+                    }
+                    ?>
+
+                    <div class="ah-meta">
+                        <?= e(implode(' · ', $meetingLabels)) ?>
+                    </div>
+
+                <?php endif; ?>
+
+            </div>
+
+            <?php if ($selectedWeek === ''): ?>
+
+                <p class="ah-empty">
+                    No completed class meetings are available yet.
+                </p>
+
+            <?php else: ?>
+
+                <div class="ah-week">
+
+                    <?php if ($previousWeek !== null): ?>
+
+                        <a class="ah-nav"
+                           aria-label="Previous week"
+                           href="<?= e($weekUrl($previousWeek)) ?>">
+                            &#8249;
+                        </a>
+
+                    <?php else: ?>
+
+                        <span class="ah-nav ah-nav-disabled"
+                              aria-disabled="true">&#8249;</span>
+
+                    <?php endif; ?>
+
+                    <span class="ah-week-title">
+                        <?= e($weekLabel) ?>
+                    </span>
+
+                    <?php if ($nextWeek !== null): ?>
+
+                        <a class="ah-nav"
+                           aria-label="Next week"
+                           href="<?= e($weekUrl($nextWeek)) ?>">
+                            &#8250;
+                        </a>
+
+                    <?php else: ?>
+
+                        <span class="ah-nav ah-nav-disabled"
+                              aria-disabled="true">&#8250;</span>
+
+                    <?php endif; ?>
+
+                </div>
+
+
+
+                <div class="ah-scroll">
+
+                    <table class="ah-table" data-as-ui-ready="1" data-ashford-enhanced="1">
+
+                        <thead>
+                            <tr>
+
+                                <th scope="col">Student ID</th>
+                                <th scope="col">Full Name</th>
+
+                                <?php foreach ($weeklyDates as $date => $meeting): ?>
+
+                                    <th scope="col" class="ah-date">
+
+
+    <span class="ah-day">
+        <?= e((new DateTimeImmutable($date, $tz))->format('l')) ?>
+    </span>
+    <span class="ah-date-label">
+        <?= e((new DateTimeImmutable($date, $tz))->format('M j')) ?>
+    </span>
+    <span class="ah-date-label">
+        <?php $savedCount = (int)($dateOptions[$date]['record_count'] ?? 0); ?>
+        <?= $savedCount > 0 ? $savedCount . ' saved marks' : 'No saved marks' ?>
+    </span>
+
+
+                                    </th>
+
+                                <?php endforeach; ?>
+
+                            </tr>
+                        </thead>
+
+                        <tbody>
+
+                            <?php foreach ($weeklyStudents as $student): ?>
+
+                                <?php $studentID = $student['id']; ?>
+
+                                <tr>
+
+                                    <td><?= $studentID ?></td>
+
+                                    <td>
+
+                                        <a class="ah-name"
+                                           href="<?= e(url(
+                                               'faculty/degree-audit.php?' .
+                                               http_build_query([
+                                                   'student_id' => $studentID,
+                                                   'crn' => $crn,
+                                                   'semester_id' => $semesterId
+                                               ])
+                                           )) ?>">
+
+                                            <?= e($student['name']) ?>
+
+                                        </a>
+                                        <?php if ($currentEnrollmentIDs !== null
+                                            && !isset($currentEnrollmentIDs[$studentID])
+                                            && array_intersect($weeklyAttendance[$studentID] ?? [], $statusNames)): ?>
+                                            <div class="ah-meta">No longer enrolled</div>
+                                        <?php endif; ?>
+
+                                    </td>
+
+                                    <?php foreach ($weeklyDates as $date => $meeting): ?>
+
+                                        <?php
+                                        $status =
+                                            $weeklyAttendance[$studentID][$date]
+                                            ?? 'Not Applicable';
+
+                                        $statusClass = strtolower(
+                                            str_replace(' ', '-', $status)
+                                        );
+                                        ?>
+
+                                        <td class="ah-date">
+
+
+<span class="ah-indicator ah-<?= e($statusClass) ?>"
+      role="img"
+      aria-label="<?= e($status) ?>"
+      title="<?= e($status) ?>">
+
+    <?php if ($status === 'Present'): ?>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M5 12l4 4L19 6"/>
+        </svg>
+
+    <?php elseif ($status === 'Absent'): ?>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+
+    <?php elseif ($status === 'Late'): ?>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M12 7v5l4 2"/>
+        </svg>
+
+    <?php elseif ($status === 'Excused'): ?>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/>
+            <path d="M8 12l3 3 5-6"/>
+        </svg>
+
+    <?php else: ?>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 12h10"/>
+        </svg>
+    <?php endif; ?>
+
+</span>
+
+
+
+                                        </td>
+
+                                    <?php endforeach; ?>
+
+                                </tr>
+
+                            <?php endforeach; ?>
+
+                            <?php if (!$weeklyStudents): ?>
+
+                                <tr>
+                                    <td colspan="<?= 2 + count($weeklyDates) ?>">
+                                        No student records are available.
+                                    </td>
+                                </tr>
+
+                            <?php endif; ?>
+
+                        </tbody>
+
+                    </table>
+<div class="ah-legend">
+
+    <span>
+        <i class="ah-legend-icon ah-present">&#10003;</i>
+        Present
+    </span>
+
+    <span>
+        <i class="ah-legend-icon ah-absent">&#10005;</i>
+        Absent
+    </span>
+
+    <span>
+        <i class="ah-legend-icon ah-late">&#9719;</i>
+        Late
+    </span>
+
+    <span>
+        <i class="ah-legend-icon ah-excused">&#10003;</i>
+        Excused
+    </span>
+
+    <span>
+        <i class="ah-legend-icon ah-not-recorded">&#8212;</i>
+        Not Recorded / Not Applicable
+    </span>
+
+    <span class="ah-legend-lock">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2"/>
+            <path d="M8 11V7a4 4 0 0 1 8 0v4"/>
+        </svg>
+        Read-only records
+    </span>
+
+</div>
+
+<?php if ($attendanceCorrectionRequests): ?>
+    <section class="ah-card" aria-labelledby="attendance-correction-status-title">
+        <h3 id="attendance-correction-status-title">Attendance correction requests</h3>
+        <div class="ah-scroll"><table class="ah-table">
+            <thead><tr><th>Student ID</th><th>Date</th><th>Change</th><th>Status</th><th>Admin note</th></tr></thead>
+            <tbody><?php foreach ($attendanceCorrectionRequests as $request): ?>
+                <tr>
+                    <td><?= (int)$request['student_ID'] ?></td>
+                    <td><?= e($request['attendance_Date']) ?></td>
+                    <td><?= e($request['original_status']) ?> → <?= e($request['requested_status']) ?></td>
+                    <td><?= e($request['status']) ?></td>
+                    <td><?= e($request['review_notes'] ?: '—') ?></td>
+                </tr>
+            <?php endforeach; ?></tbody>
+        </table></div>
+    </section>
+<?php endif; ?>
+
+
+                </div>
+
+            <?php endif; ?>
+
+            <?php if ($exceptionRows): ?>
+
+                <details class="ah-exceptions">
+
+                    <summary>
+                        Existing attendance calendar exceptions
+                        (<?= count($exceptionRows) ?> records)
+                    </summary>
+
+                    <p>
+                        These saved records are outside the verified
+                        meeting calendar and are excluded from the grid.
+                    </p>
+
+                    <ul>
+
+                        <?php foreach ($exceptionRows as $row): ?>
+
+                            <li>
+                                <?= e((string)$row['attendance_Date']) ?>
+                                · ID <?= (int)$row['student_ID'] ?>
+                                · <?= e((string)$row['Present_Absent']) ?>
+                                · <?= e((string)$row['calendar_exception']) ?>
+                            </li>
+
+                        <?php endforeach; ?>
+
+                    </ul>
+
+                </details>
+
+            <?php endif; ?>
+
+        <?php endif; ?>
+
+    <?php endif; ?>
+
+</section>
+
+
+<style id="attendance-history-simple">
+
+.ah-card {
+    padding: 14px !important;
+    margin-bottom: 12px !important;
+    border-radius: 8px !important;
+}
+
+.ah-filters {
+    gap: 12px !important;
+    margin-bottom: 12px !important;
+}
+
+.ah-filters select {
+    height: 36px !important;
+    font-size: 13px !important;
+}
+
+.ah-course {
+    padding-top: 12px !important;
+}
+
+.ah-course h3 {
+    font-size: 17px !important;
+    margin-bottom: 4px !important;
+}
+
+.ah-meta {
+    font-size: 12px !important;
+    line-height: 1.5 !important;
+}
+
+.ah-week {
+    padding: 6px 10px !important;
+    margin: 12px 0 !important;
+}
+
+.ah-nav {
+    height: 30px !important;
+    min-width: 32px !important;
+}
+
+.ah-week-title {
+    font-size: 14px !important;
+}
+
+.ah-table {
+    width: 100% !important;
+    table-layout: auto !important;
+    border-collapse: collapse !important;
+}
+
+.ah-table th,
+.ah-table td {
+    padding: 6px 12px !important;
+    height: 34px !important;
+    font-size: 13px !important;
+    line-height: 1.2 !important;
+    vertical-align: middle !important;
+    letter-spacing: normal !important;
+}
+
+.ah-table th {
+    background: #eaf0f7 !important;
+    color: #173b66 !important;
+    text-transform: none !important;
+}
+
+.ah-table th::before,
+.ah-table th::after {
+    display: none !important;
+    content: none !important;
+}
+
+.ah-table th:first-child {
+    width: 15% !important;
+}
+
+.ah-table th:nth-child(2) {
+    width: 35% !important;
+}
+
+.ah-table tbody tr:nth-child(even) {
+    background: #f8fafc;
+}
+
+.ah-day,
+.ah-date-label {
+    display: block;
+    text-align: center;
+}
+
+.ah-day {
+    font-weight: 700;
+}
+
+.ah-date-label {
+    font-size: 11px;
+    font-weight: 400;
+    margin-top: 3px;
+    color: #64748b;
+}
+
+.ah-indicator {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    width: 27px;
+    height: 27px;
+    border-radius: 5px;
+    vertical-align: middle;
+}
+
+.ah-indicator svg,
+.ah-legend-lock svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.ah-present {
+    background: #e0f3e7 !important;
+    color: #21834c !important;
+}
+
+.ah-absent {
+    background: #fbe5e5 !important;
+    color: #b92d32 !important;
+}
+
+.ah-late {
+    background: #fff1d6 !important;
+    color: #b45309 !important;
+}
+
+.ah-excused {
+    background: #e0edff !important;
+    color: #2563eb !important;
+}
+
+.ah-not-recorded,
+.ah-not-applicable {
+    background: #f1f5f9 !important;
+    color: #64748b !important;
+}
+
+.ah-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-top: 1px solid #dce3ed;
+    font-size: 11px;
+    color: #475569;
+}
+
+.ah-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.ah-legend-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 19px;
+    height: 19px;
+    border-radius: 4px;
+    font-size: 13px;
+    font-style: normal;
+    font-weight: 700;
+}
+
+.ah-legend-lock {
+    margin-left: auto;
+}
+
+.ah-card .as-ui-toolbar,
+.ah-card .as-copy-crn {
+    display: none !important;
+}
+
+</style>
+
 <?php page_end(); ?>

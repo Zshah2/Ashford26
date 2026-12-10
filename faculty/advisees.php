@@ -150,6 +150,7 @@ foreach ($advisees as $advisee) {
     $weightedPoints = 0.0;
     $gradedCredits = 0.0;
     foreach ($historyRows as $row) {
+        if (!empty($row['is_transfer_credit'])) continue;
         $points = grade_points($row['Grade']);
         $courseCredits = (float) $row['course_Credits'];
         if ($points !== null && $courseCredits > 0) {
@@ -248,6 +249,19 @@ $swapCandidates = all_rows(
 	LEFT JOIN Advisor a ON a.faculty_ID = f.faculty_ID
 	WHERE f.faculty_ID <> ?
 	  AND f.faculty_Type = \'Full-Time\'
+	  AND u.is_active = 1
+	  AND EXISTS (
+	      SELECT 1 FROM Advisor mine JOIN Student st ON st.student_ID=mine.student_ID
+	      JOIN Major m ON m.major_ID=st.major_ID
+	      JOIN Faculty_Department dest ON dest.dept_ID=m.dept_ID AND dest.faculty_ID=f.faculty_ID
+	      WHERE mine.faculty_ID=fd2.faculty_ID
+	  )
+	  AND EXISTS (
+	      SELECT 1 FROM Advisor theirs JOIN Student st ON st.student_ID=theirs.student_ID
+	      JOIN Major m ON m.major_ID=st.major_ID
+	      JOIN Faculty_Department dest ON dest.dept_ID=m.dept_ID AND dest.faculty_ID=fd2.faculty_ID
+	      WHERE theirs.faculty_ID=f.faculty_ID
+	  )
 	GROUP BY f.faculty_ID
 	HAVING COUNT(DISTINCT a.student_ID) BETWEEN 1 AND 15
 	ORDER BY name',
@@ -277,35 +291,21 @@ $workloadSemesterId = $requestedWorkloadSemesterId !== false
 	&& isset($workloadSemesterById[$requestedWorkloadSemesterId])
 		? $requestedWorkloadSemesterId
 		: $defaultWorkloadSemesterId;
-$workloadSemesterName = $workloadSemesterById[$workloadSemesterId]['semester_Name'] ?? 'Fall 2026';
-$workloadFilter = strtolower(trim((string) ($_GET['workload_status'] ?? 'all')));
-if (!in_array($workloadFilter, ['all', 'ft', 'pt'], true)) {
-	$workloadFilter = 'all';
-}
-$candidateWorkloadDirectory = faculty_workload_directory($pdo, $workloadSemesterId);
+$candidateWorkloadDirectory = $adviseeLoad > 0 && $swapCandidates
+    ? faculty_workload_directory($pdo, $workloadSemesterId)['by_faculty']
+    : [];
 foreach ($swapCandidates as &$candidate) {
-	$candidateWorkload = $candidateWorkloadDirectory['by_faculty'][(int) $candidate['faculty_ID']] ?? [
-		'teaching_credits' => null,
-		'status' => 'Unknown',
-	];
-	$candidate['teaching_credits'] = $candidateWorkload['teaching_credits'];
-	$candidate['workload_status'] = $candidateWorkload['teaching_credits'] === null
-		? 'Status unavailable'
-		: faculty_teaching_employment_type((int) $candidateWorkload['teaching_credits']);
+    $candidate['teaching_credits'] = $candidateWorkloadDirectory[(int)$candidate['faculty_ID']]['teaching_credits'] ?? null;
 }
 unset($candidate);
-$visibleSwapCandidates = array_values(array_filter(
-	$swapCandidates,
-	static function (array $candidate) use ($workloadFilter): bool {
-		return $workloadFilter === 'all'
-			|| ($workloadFilter === 'ft' && $candidate['workload_status'] === 'Full-Time')
-			|| ($workloadFilter === 'pt' && $candidate['workload_status'] === 'Part-Time');
-	}
-));
 
 $selectedFacultyID = filter_var($_GET['faculty_id'] ?? null, FILTER_VALIDATE_INT);
 $validCandidate = false;
-foreach($swapCandidates as $c) if((int)$c['faculty_ID']===$selectedFacultyID) $validCandidate=true;
+if ($adviseeLoad > 0) {
+    foreach ($swapCandidates as $c) {
+        if ((int)$c['faculty_ID'] === $selectedFacultyID) $validCandidate = true;
+    }
+}
 $otherAdvisees=[];
 if($validCandidate){
     $otherAdvisees=all_rows($pdo,'SELECT DISTINCT a.student_ID,u.first_Name,u.last_Name,m.major_Name FROM Advisor a JOIN User u ON u.user_ID=a.student_ID JOIN Student s ON s.student_ID=a.student_ID LEFT JOIN Major m ON m.major_ID=s.major_ID JOIN Faculty_Department fd ON fd.faculty_ID=? AND fd.dept_ID=m.dept_ID WHERE a.faculty_ID=? ORDER BY u.last_Name,u.first_Name',[$facultyID,$selectedFacultyID]);
@@ -330,15 +330,25 @@ flash();
 .status-unknown{color:#6b7280;font-weight:600}
 .adv-filter-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;margin:12px 0}
 .adv-filter-row button{min-height:44px}
-.adv-current-table table{min-width:1120px;table-layout:auto}
-.adv-current-table th,.adv-current-table td{padding:8px 10px;line-height:1.25;vertical-align:middle;white-space:nowrap}
-.adv-current-table th:first-child,.adv-current-table td:first-child{min-width:104px}
+body .adv-current-table table{width:100%;min-width:860px;table-layout:auto}
+body .adv-current-table :is(th,td){height:auto;padding:5px 7px;line-height:1.25;vertical-align:middle}
+body .adv-current-table th{white-space:normal;font-size:11px;letter-spacing:.03em}
+body .adv-current-table td{font-size:13px}
+body .adv-current-table td :is(a,button){line-height:1.2}
 .adv-current-actions{display:flex;align-items:center;justify-content:flex-start;gap:8px;white-space:nowrap}
 .adv-current-remove-form{display:flex;align-items:center;margin:0}
-.adv-current-actions .btn.small{display:inline-flex;align-items:center;justify-content:center;height:32px;min-height:32px;padding:0 10px;line-height:1;white-space:nowrap}
+.adv-current-actions .btn.small{display:inline-flex;align-items:center;justify-content:center;height:28px;min-height:28px;padding:0 8px;line-height:1;white-space:nowrap}
 .adv-current-actions .btn.small:hover{transform:none}
 .adv-current-actions .adv-current-remove{border:1px solid #a83232;background:#fff;color:#a83232}
 .adv-current-actions .adv-current-remove:hover{border-color:#8d2525;background:#fff4f4;color:#8d2525;box-shadow:none;transform:none}
+
+.adv-preview-title{margin:18px 0 8px;font-size:16px}
+.adv-preview-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:6px 12px;padding:0;margin:0;list-style:none}
+.adv-preview-list li > a{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 9px;border:1px solid #dbe3ee;border-radius:6px;font-size:14px}
+.adv-preview-list a:hover,.adv-preview-list a:focus-visible{background:#edf4fc;text-decoration:underline}
+.adv-preview-list small{color:#536177;white-space:nowrap;font-variant-numeric:tabular-nums}
+.adv-workload-options{margin:8px 0;color:#315274;font-size:13px}
+.adv-workload-options summary{cursor:pointer}
 </style>
 <div class="adv-top">
 <section class="card" id="assign-advisee">
@@ -359,40 +369,36 @@ flash();
  </form><?php endif; ?>
 </section>
 <section class="card" id="swap-advisees">
- <span class="adv-pill">Faculty Advising</span><h2>Swap Advisees</h2>
- <p class="muted">Exchange one or more students with a full-time faculty member in a shared department.</p>
- <?php if(!$swapCandidates): ?><p>No eligible faculty members available.</p><?php else: ?>
+ <h2>Swap Advisees</h2>
+ <p class="muted">Choose a faculty partner, then select the same number of students from each list.</p>
+ <?php if (!$adviseeLoad): ?><p>You need at least one current advisee before you can swap.</p>
+ <?php elseif (!$swapCandidates): ?><p>No faculty partner has an eligible advisee to exchange with you.</p><?php else: ?>
+ <form method="get" action="<?= e(url('faculty/advisees.php')) ?>#swap-advisees" class="adv-form">
+  <input type="hidden" name="semester" value="<?= $workloadSemesterId ?>">
+  <div><label for="swap_faculty">Faculty member</label><select name="faculty_id" id="swap_faculty" required><option value="">Select faculty member</option>
+  <?php foreach($swapCandidates as $c): ?><option value="<?= e($c['faculty_ID']) ?>" <?= (int)$selectedFacultyID===(int)$c['faculty_ID']?'selected':'' ?>><?= e($c['name']) ?> (<?= e($c['advisee_count']) ?> of 15 · <?= $c['teaching_credits'] === null ? 'Teaching credits unavailable' : (int)$c['teaching_credits'] . ' teaching credits' ?>)</option><?php endforeach; ?>
+  </select></div><button class="btn" type="submit">Select Students</button>
+ </form>
+ <details class="adv-workload-options">
+  <summary>Teaching credit options</summary>
  <form method="get" action="<?= e(url('faculty/advisees.php')) ?>#swap-advisees" class="adv-filter-row">
   <div><label for="workload-semester">Workload semester</label><select name="semester" id="workload-semester">
    <?php foreach($workloadSemesterOptions as $option): ?><option value="<?= (int)$option['semester_ID'] ?>" <?= (int)$option['semester_ID']===$workloadSemesterId?'selected':'' ?>><?= e($option['semester_Name']) ?></option><?php endforeach; ?>
   </select></div>
-  <div><label for="workload-status">Faculty Status</label><select name="workload_status" id="workload-status">
-   <option value="all" <?= $workloadFilter==='all'?'selected':'' ?>>All eligible faculty</option>
-   <option value="ft" <?= $workloadFilter==='ft'?'selected':'' ?>>Full-Time</option>
-   <option value="pt" <?= $workloadFilter==='pt'?'selected':'' ?>>Part-Time</option>
-  </select></div>
-  <button class="btn" type="submit">Apply Filter</button>
+  <button class="btn" type="submit">Show Teaching Credits</button>
  </form>
- <p class="adv-help" role="status">
-  <?= e($workloadSemesterName) ?> workload across all <?= (int)$candidateWorkloadDirectory['faculty_count'] ?> faculty records:
-  <?= (int)$candidateWorkloadDirectory['full_time_count'] ?> FT · <?= (int)$candidateWorkloadDirectory['part_time_count'] ?> PT · <?= (int)$candidateWorkloadDirectory['unassigned_count'] ?> unassigned.
-  The filter only narrows this list; existing advising eligibility remains unchanged.
- </p>
- <?php if(!$visibleSwapCandidates): ?><p>No eligible faculty match this workload filter. Choose another filter or semester.</p><?php else: ?>
- <form method="get" action="<?= e(url('faculty/advisees.php')) ?>#swap-advisees" class="adv-form">
-  <input type="hidden" name="semester" value="<?= $workloadSemesterId ?>"><input type="hidden" name="workload_status" value="<?= e($workloadFilter) ?>">
-  <div><label for="swap_faculty">Faculty member</label><select name="faculty_id" id="swap_faculty" required><option value="">Select faculty member</option>
-  <?php foreach($visibleSwapCandidates as $c): ?><option value="<?= e($c['faculty_ID']) ?>" <?= (int)$selectedFacultyID===(int)$c['faculty_ID']?'selected':'' ?>><?= e($c['name']) ?> (<?= e($c['advisee_count']) ?> of 15 · <?= $c['teaching_credits'] === null ? 'Unknown credits' : (int)$c['teaching_credits'] . ' credits' ?> · <?= e($c['workload_status']) ?>)</option><?php endforeach; ?>
-  </select></div><button class="btn" type="submit">Choose Advisees to Swap</button>
- </form>
+ </details>
  <?php if($validCandidate): ?>
   <?php if($otherAdvisees && $eligibleMineIDs): ?>
   <form method="post" class="adv-form" id="swap-form"><?= csrf_field() ?><input type="hidden" name="action" value="swap_advisees"><input type="hidden" name="other_faculty_id" value="<?= e($selectedFacultyID) ?>">
   <div class="adv-swap-columns">
-   <div><label>Your advisees to transfer</label><div class="adv-student-options">
-    <?php foreach($advisees as $a): if(!isset($eligibleMineIDs[(int)$a['student_ID']]))continue; ?><label><input type="checkbox" name="my_student_ids[]" value="<?= e($a['student_ID']) ?>"><span><?= e($a['first_Name'].' '.$a['last_Name']) ?><small> · #<?= e($a['student_ID']) ?></small></span></label><?php endforeach; ?>
+   <div><h3>Current Advisees (<?= $adviseeLoad ?>)</h3><div class="adv-student-options">
+    <?php foreach ($advisees as $a): $eligible = isset($eligibleMineIDs[(int)$a['student_ID']]); ?>
+        <label><input type="checkbox" name="my_student_ids[]" value="<?= e($a['student_ID']) ?>" <?= $eligible ? '' : 'disabled' ?>>
+        <span><?= e($a['first_Name'].' '.$a['last_Name']) ?><small> · #<?= e($a['student_ID']) ?><?= $eligible ? '' : ' · Outside partner’s departments' ?></small></span></label>
+    <?php endforeach; ?>
    </div></div>
-   <div><label>Advisees to receive</label><div class="adv-student-options">
+   <div><h3>Partner’s Eligible Advisees</h3><div class="adv-student-options">
     <?php foreach($otherAdvisees as $a): ?><label><input type="checkbox" name="their_student_ids[]" value="<?= e($a['student_ID']) ?>"><span><?= e($a['first_Name'].' '.$a['last_Name']) ?><small> · #<?= e($a['student_ID']) ?></small></span></label><?php endforeach; ?>
    </div></div>
   </div><p class="adv-help">Select the same number on both sides. Current advisor assignments will be exchanged immediately.</p>
@@ -401,10 +407,18 @@ flash();
   <?php else: ?><p class="adv-help">No compatible advisees are available for this faculty pair.</p><?php endif; ?>
  <?php elseif($selectedFacultyID): ?><p class="adv-help">Select a faculty member from the list.</p><?php endif; ?>
  <?php endif; ?>
+ <?php if (!$validCandidate && $adviseeLoad): ?>
+ <h3 class="adv-preview-title">Current Advisees (<?= $adviseeLoad ?>)</h3>
+ <ul class="adv-preview-list">
+     <?php foreach ($advisees as $a): ?>
+         <li><a href="<?= e(url('faculty/degree-audit.php?student_id=' . (int)$a['student_ID'])) ?>"><span><?= e($a['first_Name'].' '.$a['last_Name']) ?></span><small>#<?= e($a['student_ID']) ?></small></a></li>
+     <?php endforeach; ?>
+ </ul>
  <?php endif; ?>
 </section>
 </div>
-<h2 class="adv-section-title">Current Advisees (<?= $adviseeLoad ?>)</h2>
+<h2 class="adv-section-title">Advisee Details (<?= $adviseeLoad ?>)</h2>
+<?php if (!$adviseeLoad): ?><p>You have no assigned advisees.</p><?php endif; ?>
 <script>document.addEventListener('DOMContentLoaded',function(){var f=document.getElementById('swap-form');if(!f)return;f.addEventListener('submit',function(ev){var a=f.querySelectorAll('input[name="my_student_ids[]"]:checked').length,b=f.querySelectorAll('input[name="their_student_ids[]"]:checked').length;if(!a||a!==b){ev.preventDefault();alert('Select the same number of students on each side.');return;}if(!confirm('Exchange '+a+' advisee(s)? This changes both faculty assignments immediately.'))ev.preventDefault();});});</script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -450,7 +464,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
 				<td><?= e($student['student_ID']) ?></td>
 
-				<td><?= e($student['first_Name'] . ' ' . $student['last_Name']) ?></td>
+				<td><a href="<?= e(url('faculty/degree-audit.php?student_id=' . $sid)) ?>"
+                        style="color:#174d91;font-weight:600;text-decoration:underline;"><?= e($student['first_Name'] . ' ' . $student['last_Name']) ?></a></td>
 
 				<td><?= e($student['student_Type']) ?></td>
 
@@ -478,7 +493,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
 				<td>
 					<div class="adv-current-actions">
-					<a class="btn small" href="<?= e(url('faculty/student-information.php?student_id=' . $sid)) ?>">View Student</a>
 
 					<form method="post" class="adv-current-remove-form">
 						<?= csrf_field() ?>

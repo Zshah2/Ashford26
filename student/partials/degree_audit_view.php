@@ -7,27 +7,25 @@ $minorAudits = array_values(array_filter($studentAuditPrograms, static fn(array 
 $studentAuditRequirementTotal = array_sum(array_column($studentAuditPrograms, 'total'));
 $studentAuditRequirementCompleted = array_sum(array_column($studentAuditPrograms, 'completed'));
 $studentAuditCompletedGeneralEducationAreas = count(array_filter($studentAuditGeneralEducationAreas, static fn(array $area): bool => $area['status'] === 'Completed'));
-$studentAuditOverallRuleMet = $studentAuditDegreeCreditTarget !== null && $studentAuditEarnedCredits >= $studentAuditDegreeCreditTarget;
+$studentAuditOverallRuleMet = $studentAuditDegreeCreditTarget !== null && $studentAuditAppliedCredits >= $studentAuditDegreeCreditTarget;
 if (($studentAuditProfile['student_Type'] ?? '') === 'Graduate') {
 	$studentAuditRequirementCompletion = $studentAuditDegreeCreditTarget !== null
-		? $studentAuditEarnedCredits . ' / ' . $studentAuditDegreeCreditTarget . ' credits'
+		? $studentAuditAppliedCredits . ' / ' . $studentAuditDegreeCreditTarget . ' credits'
 		: 'Credit threshold unavailable';
 } else {
-	$studentAuditRequirementTotal += count($studentAuditGeneralEducationAreas) + ($studentAuditDegreeCreditTarget !== null ? 1 : 0);
-	$studentAuditRequirementCompleted += $studentAuditCompletedGeneralEducationAreas + ($studentAuditOverallRuleMet ? 1 : 0);
+	$studentAuditRequirementTotal += count($studentAuditGeneralEducationAreas) + count($studentAuditMinorElectiveGroups) + ($studentAuditDegreeCreditTarget !== null ? 1 : 0);
+	$studentAuditRequirementCompleted += $studentAuditCompletedGeneralEducationAreas + count(array_filter($studentAuditMinorElectiveGroups, static fn(array $g): bool => $g['met'])) + ($studentAuditOverallRuleMet ? 1 : 0);
 	$studentAuditRequirementCompletion = $studentAuditRequirementTotal > 0
-		? $studentAuditRequirementCompleted . ' / ' . $studentAuditRequirementTotal . ' checks'
+		? $studentAuditRequirementCompleted . ' / ' . $studentAuditRequirementTotal . ' requirements'
 		: 'Not configured';
 }
-$studentAuditRegisteredUniqueCredits = 0;
-$studentAuditRegisteredCourseIDs = [];
-foreach ($studentAuditRegisteredCourses as $registeredCourse) {
-	$courseID = (string) $registeredCourse['course_ID'];
-	if (isset($studentAuditEarnedCourses[$courseID]) || isset($studentAuditRegisteredCourseIDs[$courseID])) continue;
-	$studentAuditRegisteredCourseIDs[$courseID] = true;
-	$studentAuditRegisteredUniqueCredits += (int) $registeredCourse['course_Credits'];
+$studentAuditUnappliedEarnedCourses = array_diff_key($studentAuditEarnedCourses, $studentAuditAppliedCourseIDs);
+ksort($studentAuditUnappliedEarnedCourses);
+$studentAuditEarnedCourseNames = [];
+foreach ($studentAuditHistory as $record) {
+    $id = $studentAuditCanonicalCourseID((string) $record['course_ID']);
+    $studentAuditEarnedCourseNames[$id] = $record['course_Name'];
 }
-$studentAuditTotalCredits = $studentAuditEarnedCredits + $studentAuditRegisteredUniqueCredits;
 
 $statusClass = static fn(string $status): string => match ($status) {
 	'Completed' => 'is-complete',
@@ -41,7 +39,7 @@ $statusClass = static fn(string $status): string => match ($status) {
 
 $renderRequirementTable = static function (array $audit, string $caption) use ($statusClass): void { ?>
 	<div class="da-table-wrap">
-		<table>
+		<table data-as-ui-ready="true" data-ashford-enhanced="true">
 			<caption class="visually-hidden"><?= e($caption) ?></caption>
 			<thead><tr><th scope="col">Course</th><th scope="col">Title</th><th scope="col">Credits</th><th scope="col">Status</th><th scope="col">Term</th></tr></thead>
 			<tbody>
@@ -96,6 +94,18 @@ $renderRequirementTable = static function (array $audit, string $caption) use ($
 .degree-audit .da-code { font-weight:750; white-space:nowrap; }
 .degree-audit .da-number { font-variant-numeric:tabular-nums; }
 .degree-audit .da-status { font-weight:700; white-space:nowrap; }
+.degree-audit .da-course-notes {
+    padding: .75rem 1rem;
+    border-top: 1px solid var(--da-line);
+    background: var(--da-bluewash);
+}
+.degree-audit .da-course-notes h3 { margin: 0 0 .3rem; font-size: .9rem; }
+.degree-audit .da-course-notes ul { margin: 0; padding-left: 1.1rem; font-size: .875rem; }
+.degree-audit .da-ge-intro { margin: 0; padding: .65rem 1rem; color: var(--da-muted); font-size: .875rem; }
+.degree-audit .da-ge-minimum { display: block; color: var(--da-muted); }
+.degree-audit .da-ge-courses summary { cursor: pointer; }
+.degree-audit .da-ge-courses p { margin: .5rem 0 .2rem; }
+.degree-audit .da-ge-courses ul { margin: 0; padding-left: 1.1rem; }
 .degree-audit .is-complete { color:#176236; }
 .degree-audit .is-progress { color:#825c08; }
 .degree-audit .is-failed { color:#9b2636; }
@@ -109,6 +119,104 @@ $renderRequirementTable = static function (array $audit, string $caption) use ($
 @media(max-width:560px) { .degree-audit .da-requirement-head { flex-wrap:wrap; } .degree-audit .da-summary-head { align-items:flex-start; } .degree-audit .da-summary-identity { grid-template-columns:1fr; gap:.65rem; } .degree-audit .da-identity-item,.degree-audit .da-identity-item:first-child { padding:0 0 .6rem; border-right:0; border-bottom:1px solid var(--da-line); } .degree-audit .da-identity-item:last-child { padding-bottom:0; border-bottom:0; } .degree-audit .da-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem; padding:.2rem .65rem .75rem; } .degree-audit .da-metric { min-height:66px; gap:.45rem; padding:.55rem; } .degree-audit .da-metric-mark { width:30px; height:30px; flex-basis:30px; } .degree-audit .da-metric strong { font-size:1rem; } .degree-audit .da-requirement-head { align-items:flex-start; } }
 </style>
 
+
+<style>
+.degree-audit .simple-identity {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px 24px;
+    padding: 18px 20px;
+}
+
+.degree-audit .simple-identity .da-identity-item {
+    padding: 0;
+    border: none;
+    min-width: 0;
+}
+
+.degree-audit .simple-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding: 0 20px 18px;
+}
+
+.degree-audit .simple-metrics .da-metric {
+    min-height: 76px;
+    padding: 14px 16px;
+    border-radius: 8px;
+    background: #edf4fc;
+}
+
+.degree-audit .simple-metrics .da-label {
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.degree-audit .simple-metrics strong {
+    font-size: 24px;
+    line-height: 1.2;
+    font-weight: 750;
+}
+
+@media (max-width: 800px) {
+    .degree-audit .simple-identity {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .degree-audit .simple-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 480px) {
+    .degree-audit .simple-identity {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+
+<style>
+/* ASHFORD_COMPACT_AUDIT_SECTIONS */
+
+.degree-audit .da-requirement > h3.da-empty {
+    background: #e3edf9;
+    color: #111 !important;
+    margin: 0 !important;
+    padding: 10px 14px 4px !important;
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.degree-audit .da-requirement > p.da-empty {
+    background: #e3edf9;
+    color: #111 !important;
+    margin: 0 !important;
+    padding: 8px 14px !important;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.degree-audit .da-requirement > h3.da-empty + p.da-empty {
+    padding-top: 0 !important;
+    padding-bottom: 10px !important;
+}
+
+.degree-audit .da-requirement {
+    margin: 12px 0;
+}
+
+.degree-audit .da-table-wrap {
+    margin: 0 !important;
+}
+
+.degree-audit th,
+.degree-audit td {
+    padding: 8px 12px;
+}
+</style>
+
 <div class="degree-audit">
 	<p class="da-intro">Track your program requirements and completed coursework.</p>
 
@@ -119,6 +227,9 @@ $renderRequirementTable = static function (array $audit, string $caption) use ($
 			<div class="da-summary-head">
 				<h2 id="academic-summary-title">Academic Summary</h2>
 				<form class="da-picker" method="get" action="degree-audit.php">
+                    <?php foreach (($studentAuditPickerContext ?? []) as $name => $value): ?>
+                        <input type="hidden" name="<?= e($name) ?>" value="<?= (int)$value ?>">
+                    <?php endforeach; ?>
 					<label for="audit-semester">Select audit semester</label>
 					<select id="audit-semester" name="semester" onchange="this.form.submit()">
 						<?php foreach ($studentAuditSemesters as $term): ?><option value="<?= (int)$term['semester_ID'] ?>" <?= (int)$studentAuditSemesterID === (int)$term['semester_ID'] ? 'selected' : '' ?>><?= e($term['semester_Name']) ?></option><?php endforeach; ?>
@@ -126,25 +237,128 @@ $renderRequirementTable = static function (array $audit, string $caption) use ($
 					<noscript><button type="submit" class="btn">View</button></noscript>
 				</form>
 			</div>
-			<div class="da-summary-identity">
-				<div class="da-identity-item"><span class="da-label">Student</span><strong class="da-value"><?= e($studentAuditFullName ?: 'Name unavailable') ?></strong><span class="da-subvalue">ID: <?= e($studentAuditProfile['user_ID'] ?? $studentID) ?></span></div>
-				<div class="da-identity-item"><span class="da-label">Primary Program</span><strong class="da-value"><?= e($studentAuditProfile['major_Name'] ?? 'Not recorded') ?></strong><span class="da-subvalue">Degree Program: <?= e($studentAuditDegreeProgram) ?></span><?php if ($studentAuditDeclaredMajors): ?><span class="da-subvalue">Additional majors: <?= e(implode(', ', $studentAuditDeclaredMajors)) ?></span><?php endif; ?></div>
-				<div class="da-identity-item"><span class="da-label">Academic Advisor</span><strong class="da-value"><?= e($studentAuditAdvisorName) ?></strong></div>
-				<div class="da-identity-item"><span class="da-label">Declared Minor<?= count($studentAuditDeclaredMinors) === 1 ? '' : 's' ?></span><strong class="da-value"><?= e($studentAuditDeclaredMinors ? implode(', ', $studentAuditDeclaredMinors) : 'None declared') ?></strong></div>
-				<div class="da-identity-item"><span class="da-label">Academic Standing</span><strong class="da-value da-standing"><?= e($studentAuditAcademicStanding) ?></strong></div>
-				<div class="da-identity-item"><span class="da-label">Academic Classification</span><strong class="da-value"><?= e($studentAuditAcademicProgress['classification']) ?></strong></div>
-				<div class="da-identity-item"><span class="da-label">Academic Year</span><strong class="da-value"><?= e($studentAuditAcademicProgress['year_label']) ?></strong></div>
-				<div class="da-identity-item"><span class="da-label">Enrollment Type</span><strong class="da-value"><?= e($studentAuditAcademicProgress['enrollment_type']) ?></strong></div>
-			</div>
-			<div class="da-metrics" aria-label="Credit summary">
-				<div class="da-metric"><span class="da-metric-mark" aria-hidden="true">E</span><div><span class="da-label">Earned Credits</span><strong><?= e($studentAuditEarnedCredits) ?></strong></div></div>
-				<div class="da-metric"><span class="da-metric-mark" aria-hidden="true">R</span><div><span class="da-label">Registered Credits</span><strong><?= e($studentAuditSemesterStatus['registered_credits'] ?? 0) ?></strong><span class="da-subvalue"><?= e($studentAuditSemesterName) ?></span></div></div>
-				<div class="da-metric"><span class="da-metric-mark" aria-hidden="true">Σ</span><div><span class="da-label">Distinct Total Credits</span><strong><?= e($studentAuditTotalCredits) ?></strong></div></div>
-				<div class="da-metric"><span class="da-metric-mark" aria-hidden="true">FT</span><div><span class="da-label">Enrollment Status</span><strong><?= e($studentAuditSemesterStatus['status'] ?? 'Unavailable') ?></strong></div></div>
-				<div class="da-metric"><span class="da-metric-mark" aria-hidden="true">GPA</span><div><span class="da-label"><?= !empty($studentAuditGpaIsInitial) ? 'Initial GPA' : 'Cumulative GPA' ?></span><strong><?= $studentAuditGpa !== null ? e(number_format($studentAuditGpa, 2)) . (!empty($studentAuditGpaIsInitial) ? ' · Initial' : '') : 'N/A' ?></strong></div></div>
-				<div class="da-metric"><span class="da-metric-mark" aria-hidden="true">✓</span><div><span class="da-label">Requirements Complete</span><strong><?= e($studentAuditRequirementCompletion) ?></strong></div></div>
-			</div>
-		</section>
+
+<div class="da-summary-identity simple-identity">
+
+    <div class="da-identity-item">
+        <span class="da-label">Student</span>
+        <strong class="da-value"><?= e($studentAuditFullName) ?></strong>
+        <span class="da-subvalue">ID: <?= e($studentID) ?></span>
+    </div>
+
+    <div class="da-identity-item">
+        <span class="da-label">Program</span>
+        <strong class="da-value"><?= e(
+            ($studentAuditProfile['student_Type'] ?? '') === 'Graduate'
+            ? $studentAuditDegreeProgram
+            : ($studentAuditProfile['major_Name'] ?? 'Not recorded')
+        ) ?></strong>
+
+        <?php if ($studentAuditDeclaredMajors): ?>
+            <span class="da-subvalue">
+                Additional Major: <?= e(implode(', ', $studentAuditDeclaredMajors)) ?>
+            </span>
+        <?php endif; ?>
+
+        <?php if ($studentAuditDeclaredMinors): ?>
+            <span class="da-subvalue">
+                Minor: <?= e(implode(', ', $studentAuditDeclaredMinors)) ?>
+            </span>
+        <?php endif; ?>
+    </div>
+
+    <div class="da-identity-item">
+        <span class="da-label">Academic Advisor</span>
+        <?php
+        $advisorID = (int) ($studentAuditAdvisor['advisor_ID'] ?? 0);
+        $advisorEmail = trim((string) ($studentAuditAdvisor['advisor_Email'] ?? ''));
+        $advisorHref = '';
+        if (($_SESSION['user_type'] ?? '') === 'Faculty' && $advisorID > 0) {
+            $advisorHref = url('faculty/directory.php?faculty_id=' . $advisorID);
+        } elseif (filter_var($advisorEmail, FILTER_VALIDATE_EMAIL)
+            && str_ends_with(strtolower($advisorEmail), '@ashford.edu')) {
+            $advisorHref = 'mailto:' . $advisorEmail;
+        }
+        ?>
+        <strong class="da-value">
+            <?php if ($advisorHref !== ''): ?>
+                <a href="<?= e($advisorHref) ?>"><?= e($studentAuditAdvisorName) ?></a>
+            <?php else: ?>
+                <?= e($studentAuditAdvisorName) ?>
+            <?php endif; ?>
+        </strong>
+    </div>
+
+    <div class="da-identity-item">
+        <span class="da-label">Classification</span>
+        <strong class="da-value"><?= e($studentAuditAcademicProgress['classification']) ?></strong>
+    </div>
+
+    <div class="da-identity-item">
+        <span class="da-label">Enrollment Status</span>
+        <strong class="da-value"><?= e($studentAuditSemesterStatus['status'] ?? 'Unavailable') ?></strong>
+    </div>
+
+    <div class="da-identity-item">
+        <span class="da-label">Academic Standing</span>
+        <strong class="da-value <?= $studentAuditAcademicStanding === 'Academic Probation' ? 'is-failed' : '' ?>">
+            <?= e(
+                $studentAuditGpa === null ||
+                !empty($studentAuditGpaIsInitial)
+                ? 'Good Standing'
+                : (
+                    trim((string) $studentAuditAcademicStanding)
+                    ?: 'Not Yet Evaluated'
+                )
+            ) ?>
+        </strong>
+    </div>
+
+</div>
+
+<div class="da-metrics simple-metrics">
+
+    <div class="da-metric">
+        <div>
+            <span class="da-label">Required Credits</span>
+            <strong><?= e($studentAuditDegreeCreditTarget ?? '—') ?></strong>
+        </div>
+    </div>
+    <div class="da-metric">
+        <div>
+            <span class="da-label">Applied to Degree Requirements</span>
+            <strong><?= e($studentAuditAppliedCredits) ?></strong>
+        </div>
+    </div>
+
+    <div class="da-metric">
+        <div>
+            <span class="da-label">Registered Credits</span>
+            <strong><?= e($studentAuditSemesterStatus['registered_credits'] ?? 0) ?></strong>
+        </div>
+    </div>
+
+    <div class="da-metric">
+        <div>
+            <span class="da-label">Credits Remaining to Reach Minimum</span>
+            <strong><?= e($studentAuditDegreeCreditsRemaining ?? '—') ?></strong>
+        </div>
+    </div>
+
+    <div class="da-metric">
+        <div>
+            <?php $hasGradedAshfordCredits = (int) ($studentAuditGpaSummary['graded_credits'] ?? 0) > 0; ?>
+            <span class="da-label"><?= $hasGradedAshfordCredits ? 'Cumulative GPA' : 'Initial GPA' ?></span>
+            <strong><?= $hasGradedAshfordCredits ? e(number_format($studentAuditGpa, 2)) : '4.00' ?></strong>
+            <?php if (!$hasGradedAshfordCredits): ?>
+                <small class="da-subvalue">Starting display · No graded Ashford coursework yet</small>
+            <?php endif; ?>
+        </div>
+    </div>
+
+</div>
+
+</section>
 
 		<section class="da-requirement" aria-labelledby="semester-course-status-title">
 			<div class="da-requirement-head"><h2 id="semester-course-status-title"><?= e($studentAuditSemesterName ?: 'Selected Semester') ?> — Course Status</h2><span class="da-count"><?= count($studentAuditCurrentCourseStatuses) ?> Courses</span></div>
@@ -152,13 +366,17 @@ $renderRequirementTable = static function (array $audit, string $caption) use ($
 				<p class="da-empty">No courses registered for <?= e($studentAuditSemesterName ?: 'this semester') ?>.</p>
 			<?php else: ?>
 				<div class="da-table-wrap" role="region" aria-label="<?= e($studentAuditSemesterName) ?> course statuses" tabindex="0">
-					<table>
+					<table data-as-ui-ready="true" data-ashford-enhanced="true">
 						<thead><tr><th scope="col">Course</th><th scope="col">Title</th><th scope="col">Credits</th><th scope="col">Official Overall</th><th scope="col">Status</th></tr></thead>
 						<tbody>
 						<?php foreach ($studentAuditCurrentCourseStatuses as $course): ?>
 							<?php $gradeDisplay = trim((string) ($course['Grade'] ?? '')); ?>
 							<tr>
-								<td class="da-code"><?= e($course['course_ID']) ?></td>
+								<td class="da-code"><?= e($course['course_ID']) ?>
+                                    <?php if (isset($studentAuditMathCatalogIDs[$course['course_ID']])): ?>
+                                        <br><small>Current catalog: <?= e($studentAuditMathCatalogIDs[$course['course_ID']]) ?></small>
+                                    <?php endif; ?>
+                                </td>
 								<td><?= e($course['course_Name']) ?></td>
 								<td class="da-number"><?= e($course['course_Credits']) ?></td>
 								<td><?= e($gradeDisplay !== '' ? $gradeDisplay : 'Not published') ?></td>
@@ -168,44 +386,146 @@ $renderRequirementTable = static function (array $audit, string $caption) use ($
 						</tbody>
 					</table>
 				</div>
+
 			<?php endif; ?>
 		</section>
 
-		<section class="da-requirement" aria-labelledby="major-requirements-title">
+		<?php if (($studentAuditProfile['student_Type'] ?? '') === 'Undergraduate'): ?><section class="da-requirement" aria-labelledby="major-requirements-title">
 			<div class="da-requirement-head"><h2 id="major-requirements-title">Major Requirements<?= $majorAudits ? ' — ' . e(implode(', ', array_column($majorAudits, 'name'))) : '' ?></h2><?php if ($majorAudits): ?><span class="da-count"><?= array_sum(array_column($majorAudits, 'completed')) ?> / <?= array_sum(array_column($majorAudits, 'total')) ?> Complete</span><?php endif; ?></div>
 			<?php if ($studentAuditGraduateMessage !== null): ?><p class="da-empty"><?= e($studentAuditGraduateMessage) ?></p><?php elseif (!$majorAudits && ($studentAuditProfile['student_Type'] ?? '') === 'Graduate'): ?><p class="da-empty">Graduate program courses are listed in the department-specific section below; overall degree credits are tracked separately.</p><?php elseif (!$majorAudits): ?><p class="da-empty">No primary or declared major is recorded.</p><?php else: foreach ($majorAudits as $audit): ?>
-				<?php if ($audit['total'] === 0): ?><p class="da-empty"><?= e($audit['name']) ?>: Requirements Not Published.</p><?php else: ?><h3 class="visually-hidden"><?= e($audit['name']) ?><?= $audit['primary'] ? ' (Primary Major)' : '' ?></h3><p class="da-empty"><?= e($audit['completed_credits']) ?> completed credits · <?= e($audit['in_progress_credits']) ?> in progress · <?= e($audit['outstanding_credits']) ?> outstanding</p><?php $renderRequirementTable($audit, $audit['name'] . ' major requirements'); ?><?php endif; ?>
+				<?php if ($audit['total'] === 0): ?><p class="da-empty"><?= e($audit['name']) ?>: Requirements Not Published.</p><?php else: ?><h3 class="da-empty"><?= e($audit['name']) ?><?= $audit['primary'] ? ' (Primary Major)' : '' ?></h3><p class="da-empty"><?= e($audit['completed_credits']) ?> completed credits · <?= e($audit['in_progress_credits']) ?> in progress · <?= e($audit['outstanding_credits']) ?> outstanding</p><?php $renderRequirementTable($audit, $audit['name'] . ' major requirements'); ?><?php endif; ?>
 			<?php endforeach; endif; ?>
 		</section>
 
+		<?php endif; ?>
 		<?php if (($studentAuditProfile['student_Type'] ?? '') === 'Graduate'): ?><section class="da-requirement" aria-labelledby="graduate-program-options-title">
-			<div class="da-requirement-head"><h2 id="graduate-program-options-title">Graduate Program Course Options</h2><span class="da-count"><?= count($studentAuditGraduateProgramCourses) ?> Mapped</span></div>
-			<?php if ($studentAuditGraduateProgramCourses === []): ?><p class="da-empty">No graduate course options are mapped for this program and department.</p><?php else: ?><p class="da-empty">Foundation and advanced courses below are department-approved options. The overall credit minimum is shown separately; these options are not all individually required.</p><div class="da-table-wrap" role="region" aria-label="Graduate program course options" tabindex="0"><table><caption class="visually-hidden">Graduate program course options and academic history</caption><thead><tr><th scope="col">Course</th><th scope="col">Title</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead><tbody><?php foreach ($studentAuditGraduateProgramCourses as $option): ?><tr><td class="da-code"><?= e($option['course_ID']) ?></td><td><?= e($option['course_Name']) ?> · <?= e($option['course_Credits']) ?> credits</td><td><?= e(ucfirst(strtolower($option['program_course_role']))) ?></td><td><span class="da-status <?= e($statusClass((string) $option['status'])) ?>"><?= e($option['status']) ?><?= $option['grade'] ? ' (' . e($option['grade']) . ')' : '' ?></span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+			<div class="da-requirement-head"><h2 id="graduate-program-options-title">Graduate Program Requirements &amp; Options</h2><span class="da-count"><?= count($studentAuditGraduateProgramCourses) ?> Mapped</span></div>
+			<?php if ($studentAuditGraduateProgramCourses === []): ?><p class="da-empty">No graduate course options are mapped for this program and department.</p><?php else: ?><p class="da-empty"><?= e($studentAuditGraduateMessage ?? 'Courses are grouped by their stored program roles.') ?> Explicit required courses completed: <?= (int)$studentAuditGraduateRequiredCompleted ?> / <?= (int)$studentAuditGraduateRequiredCount ?>. Foundation and advanced mappings are shown separately from explicitly required courses.</p><div class="da-table-wrap" role="region" aria-label="Graduate program course options" tabindex="0"><table data-as-ui-ready="true" data-ashford-enhanced="true"><caption class="visually-hidden">Graduate program course options and academic history</caption><thead><tr><th scope="col">Course</th><th scope="col">Title</th><th scope="col">Role</th><th scope="col">Status</th></tr></thead><tbody><?php foreach ($studentAuditGraduateProgramCourses as $option): ?><tr><td class="da-code"><?= e($option['course_ID']) ?></td><td><?= e($option['course_Name']) ?> · <?= e($option['course_Credits']) ?> credits</td><td><?= e(ucwords(strtolower(str_replace('_',' ',$option['program_course_role'])))) ?></td><td><span class="da-status <?= e($statusClass((string) $option['status'])) ?>"><?= e($option['status']) ?><?= $option['grade'] ? ' (' . e($option['grade']) . ')' : '' ?></span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 		</section><?php endif; ?>
 
-		<section class="da-requirement" aria-labelledby="minor-requirements-title">
+		<?php if (($studentAuditProfile['student_Type'] ?? '') === 'Undergraduate' && $studentAuditDeclaredMinors): ?><section class="da-requirement" aria-labelledby="minor-requirements-title">
 			<div class="da-requirement-head"><h2 id="minor-requirements-title">Minor Requirements<?= $minorAudits ? ' — ' . e(implode(', ', array_column($minorAudits, 'name'))) : '' ?></h2><?php if ($minorAudits): ?><span class="da-count"><?= array_sum(array_column($minorAudits, 'completed')) ?> / <?= array_sum(array_column($minorAudits, 'total')) ?> Complete</span><?php endif; ?></div>
 			<?php if (!$studentAuditDeclaredMinors): ?><p class="da-empty">No minor declared.</p><?php else: foreach ($minorAudits as $audit): ?>
-				<?php if ($audit['total'] === 0): ?><p class="da-empty"><?= e($audit['name']) ?>: Requirements Not Published.</p><?php else: ?><h3 class="visually-hidden"><?= e($audit['name']) ?> minor requirements</h3><p class="da-empty"><?= e($audit['completed_credits']) ?> completed credits · <?= e($audit['in_progress_credits']) ?> in progress · <?= e($audit['outstanding_credits']) ?> outstanding</p><?php $renderRequirementTable($audit, $audit['name'] . ' minor requirements'); ?><?php endif; ?>
+				<?php if ($audit['total'] === 0): ?><p class="da-empty"><?= e($audit['name']) ?>: Requirements Not Published.</p><?php else: ?><h3 class="da-empty"><?= e($audit['name']) ?> minor requirements</h3><p class="da-empty"><?= e($audit['completed_credits']) ?> completed credits · <?= e($audit['in_progress_credits']) ?> in progress · <?= e($audit['outstanding_credits']) ?> outstanding</p><?php $renderRequirementTable($audit, $audit['name'] . ' minor requirements'); ?><?php endif; ?>
 			<?php endforeach; endif; ?>
 		</section>
 
+        <?php foreach ($studentAuditMinorElectiveGroups as $group): ?>
+        <section class="da-requirement"><div class="da-requirement-head"><h2><?= e($group['name']) ?> — Minor Elective Requirement</h2><span class="da-count"><?= $group['met'] ? 'Completed' : 'Outstanding' ?></span></div>
+        <p class="da-empty">Required: <?= (int)$group['minimum_courses'] ?> courses and <?= (int)$group['minimum_credits'] ?> credits (minimum <?= e($group['min_grade']) ?>). Earned: <?= (int)$group['completed_credits'] ?> credits; in progress: <?= (int)$group['in_progress_credits'] ?> credits.</p>
+        <div class="da-table-wrap"><table data-as-ui-ready="true" data-ashford-enhanced="true"><thead><tr><th>Course</th><th>Title</th><th>Credits</th><th>Status</th></tr></thead><tbody><?php foreach ($group['rows'] as $row): ?><tr><td><?= e($row['course_ID']) ?></td><td><?= e($row['course_Name']) ?></td><td><?= e($row['course_Credits']) ?></td><td><?= e($row['status']) ?><?= $row['grade'] ? ' (' . e($row['grade']) . ')' : '' ?></td></tr><?php endforeach; ?></tbody></table></div></section>
+        <?php endforeach; endif; ?>
+        <?php if (($studentAuditProfile['student_Type'] ?? '') === 'Undergraduate'): ?>
 		<section class="da-requirement" aria-labelledby="general-education-title">
-			<div class="da-requirement-head"><h2 id="general-education-title">General Education Requirements</h2><span class="da-count"><?= count($studentAuditGeneralEducationAreas) ?> Areas</span></div>
-			<?php if (($studentAuditProfile['student_Type'] ?? '') === 'Graduate'): ?><p class="da-empty">General Education requirements apply to undergraduate degree audits.</p>
-			<?php elseif ($studentAuditGeneralEducationAreas === []): ?><p class="da-empty">No General Education areas are mapped for this degree.</p>
-			<?php else: ?><div class="da-table-wrap" role="region" aria-label="General Education progress" tabindex="0"><table><caption class="visually-hidden">General Education requirement progress</caption><thead><tr><th scope="col">Area</th><th scope="col">Minimum</th><th scope="col">Completed</th><th scope="col">In progress</th><th scope="col">Status</th><th scope="col">Approved options</th></tr></thead><tbody>
-			<?php foreach ($studentAuditGeneralEducationAreas as $area): ?><tr><td><?= e($area['name']) ?></td><td><?= e($area['minimum_courses']) ?> course(s), <?= e($area['minimum_credits']) ?> credits</td><td><?= e($area['completed_count']) ?> · <?= e($area['completed_credits']) ?> cr</td><td><?= e($area['in_progress_count']) ?> · <?= e($area['in_progress_credits']) ?> cr</td><td><span class="da-status <?= e($statusClass((string) $area['status'])) ?>"><?= e($area['status']) ?></span></td><td><?php if ($area['in_progress_courses']): ?><strong>Currently enrolled:</strong><ul><?php foreach ($area['in_progress_courses'] as $course): ?><li><?= e($course['course_ID']) ?> — <?= e($course['course_Name']) ?> (<?= e($studentAuditSemesterName) ?>)</li><?php endforeach; ?></ul><?php endif; ?><?php if ($area['completed_courses']): ?><details><summary><?= count($area['completed_courses']) ?> completed course(s)</summary><ul><?php foreach ($area['completed_courses'] as $course): ?><li><?= e($course['course_ID']) ?> — <?= e($course['course_Name']) ?></li><?php endforeach; ?></ul></details><?php endif; ?><details><summary><?= count($area['options']) ?> approved options</summary><ul><?php foreach (array_slice($area['options'], 0, 20) as $option): ?><li><?= e($option['course_ID']) ?> — <?= e($option['course_Name']) ?></li><?php endforeach; ?><?php if (count($area['options']) > 20): ?><li>More approved choices are available in the course catalog.</li><?php endif; ?></ul></details></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+			<div class="da-requirement-head"><h2 id="general-education-title">General Education Requirements</h2></div>
+			<?php if ($studentAuditGeneralEducationAreas === []): ?>
+				<p class="da-empty">No General Education areas are mapped for this degree.</p>
+			<?php else: ?>
+				<p class="da-ge-intro">Remaining requirements assume you pass the courses shown as in progress.</p>
+				<div class="da-table-wrap" role="region" aria-label="General Education progress" tabindex="0">
+					<table data-as-ui-ready="true" data-ashford-enhanced="true">
+						<thead><tr>
+							<th scope="col">Area</th>
+							<th scope="col">Completed</th>
+							<th scope="col">In progress</th>
+							<th scope="col">Still needed</th>
+							<th scope="col">Courses</th>
+						</tr></thead>
+						<tbody>
+						<?php foreach ($studentAuditGeneralEducationAreas as $area): ?>
+							<tr>
+								<td>
+									<strong><?= e($area['name']) ?></strong>
+									<small class="da-ge-minimum"><?= (int)$area['minimum_courses'] ?> courses · <?= (int)$area['minimum_credits'] ?> credits required</small>
+								</td>
+								<td><?= (int)$area['completed_credits'] ?> credits</td>
+								<td><?= (int)$area['in_progress_credits'] ?> credits</td>
+								<td>
+									<?php if ($area['status'] === 'Completed'): ?>
+										<span class="da-status is-complete">Complete</span>
+									<?php elseif ($area['status'] === 'In Progress'): ?>
+										<span class="da-status is-progress">Covered by current courses</span>
+									<?php else: ?>
+										<?= (int)$area['outstanding_credits'] ?> credits
+										<?php if ((int)$area['remaining_courses'] > 0): ?>
+											<small class="da-ge-minimum"><?= (int)$area['remaining_courses'] ?> <?= (int)$area['remaining_courses'] === 1 ? 'course' : 'courses' ?></small>
+										<?php endif; ?>
+									<?php endif; ?>
+								</td>
+								<td>
+									<details class="da-ge-courses">
+										<summary>View courses</summary>
+										<?php foreach (['completed_courses' => 'Completed', 'in_progress_courses' => 'In progress', 'options' => 'Approved options'] as $key => $label): ?>
+											<?php if ($area[$key]): ?>
+												<p><strong><?= e($label) ?></strong></p>
+												<ul>
+													<?php foreach ($area[$key] as $course): ?>
+														<li><?= e($course['course_ID']) ?> · <?= e($course['course_Name']) ?></li>
+													<?php endforeach; ?>
+												</ul>
+											<?php endif; ?>
+										<?php endforeach; ?>
+									</details>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			<?php endif; ?>
 		</section>
 
-		<section class="da-requirement" aria-labelledby="electives-title">
-			<div class="da-requirement-head"><h2 id="electives-title">Permitted Electives</h2><span class="da-count"><?= (int) $studentAuditEligibleElectiveCourseCount ?> Options</span></div>
-			<?php if ((int) $studentAuditEligibleElectiveCourseCount === 0): ?><p class="da-empty">No permitted electives are mapped to this student’s declared programs yet.</p><?php else: ?><p class="da-empty"><?= (int) $studentAuditCompletedElectiveCredits ?> credits earned from mapped elective courses. These options support the overall degree credit requirement; they do not replace outstanding major or minor requirements.</p><?php endif; ?>
-		</section>
+        <section class="da-requirement" aria-labelledby="electives-title">
+            <div class="da-requirement-head"><h2 id="electives-title">Elective Requirements</h2><span class="da-count"><?= (int)$studentAuditEligibleElectiveCourseCount ?> Options</span></div>
+            <p class="da-empty"><?= (int)$studentAuditCompletedElectiveCredits ?> earned elective credits · <?= (int)$studentAuditInProgressElectiveCredits ?> in progress.</p>
+            <div class="da-table-wrap"><table data-as-ui-ready="true" data-ashford-enhanced="true"><thead><tr><th>Course</th><th>Title</th><th>Credits</th><th>Status</th></tr></thead><tbody>
+            <?php foreach ($studentAuditElectiveRows as $row): if ($row['status']==='Approved option') continue; ?><tr><td class="da-code"><?= e($row['course_ID']) ?></td><td><?= e($row['course_Name']) ?></td><td><?= e($row['course_Credits']) ?></td><td><span class="da-status <?= e($statusClass($row['status'])) ?>"><?= e($row['status']) ?><?= $row['grade'] ? ' (' . e($row['grade']) . ')' : '' ?></span></td></tr><?php endforeach; ?>
+            </tbody></table></div>
+            <details class="da-empty"><summary>View other approved elective options</summary><ul><?php foreach ($studentAuditElectiveRows as $row): if ($row['status']!=='Approved option') continue; ?><li><?= e($row['course_ID']) ?> — <?= e($row['course_Name']) ?> (<?= e($row['course_Credits']) ?> credits)</li><?php endforeach; ?></ul></details>
+        </section><?php endif; ?>
 
 		<section class="da-requirement" aria-labelledby="overall-degree-title">
 			<div class="da-requirement-head"><h2 id="overall-degree-title">Overall Degree Credits</h2><span class="da-count"><?= e($studentAuditDegreeCreditTarget ?? '—') ?> Required</span></div>
-			<?php if ($studentAuditDegreeCreditTarget === null): ?><p class="da-empty">The required credit threshold is unavailable for this degree type.</p><?php else: ?><p class="da-empty"><?= e($studentAuditEarnedCredits) ?> earned credits from completed coursework; <?= e($studentAuditDegreeCreditsRemaining) ?> credits remain to the published minimum. Registered courses are shown separately and do not count as earned credits yet.</p><?php endif; ?>
+			<?php if ($studentAuditDegreeCreditTarget === null): ?><p class="da-empty">The required credit threshold is unavailable for this degree type.</p><?php else: ?><p class="da-empty">
+                <?= e($studentAuditAppliedCredits) ?> credits applied to the current degree plan.
+                <?= e($studentAuditDegreeCreditsRemaining) ?> more applicable credits are needed to reach the degree credit minimum.
+                Check the requirement sections above for the specific courses and categories still outstanding.
+            </p><?php endif; ?>
+            <details class="da-empty">
+                <summary>View credit breakdown</summary>
+                <p><?= e($studentAuditAppliedCredits) ?> earned credits applied to configured requirements.
+                    <?= e(array_sum($studentAuditUnappliedEarnedCourses)) ?> earned credits haven’t been applied.</p>
+                <?php if ($studentAuditUnappliedEarnedCourses): ?>
+                    <div class="da-table-wrap">
+                        <table>
+                            <caption>Earned courses without an applied requirement</caption>
+                            <thead><tr><th scope="col">Course</th><th scope="col">Credits</th><th scope="col">Reason</th></tr></thead>
+                            <tbody>
+                            <?php foreach ($studentAuditUnappliedEarnedCourses as $id => $credits): ?>
+                                <tr>
+                                    <td><?= e($id) ?> <?= e($studentAuditEarnedCourseNames[$id] ?? '') ?></td>
+                                    <td><?= e($credits) ?></td>
+                                    <td><?= e(implode(' · ', array_unique($studentAuditCreditReasons[$id] ?? ['No matching requirement applied in this audit']))) ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endif; ?>
+            </details>
 		</section>
+
+		<?php if (!empty($studentAuditCurrentCourseEquivalencies)): ?>
+			<section class="da-requirement" aria-labelledby="course-equivalencies-title">
+				<div class="da-course-notes">
+					<h3 id="course-equivalencies-title">Course Equivalencies</h3>
+					<ul>
+						<?php foreach ($studentAuditCurrentCourseEquivalencies as $code => $equivalentCode): ?>
+							<li><strong><?= e($code) ?></strong> can satisfy the same degree requirement as <strong><?= e($equivalentCode) ?></strong>. Credit counts once.</li>
+						<?php endforeach; ?>
+					</ul>
+				</div>
+			</section>
+		<?php endif; ?>
 	<?php endif; ?>
 </div>

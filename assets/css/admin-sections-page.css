@@ -89,3 +89,33 @@ body.admin-portal-shell .section-day-options button[aria-pressed="true"] { borde
 body.admin-portal-shell .section-auto-control .btn { min-height:42px!important; height:42px!important; padding:7px 13px!important; border-radius:8px!important; box-shadow:none!important; }
 body.admin-portal-shell .section-create-actions .btn { min-height:42px!important; height:42px!important; padding:8px 14px!important; border-radius:8px!important; box-shadow:none!important; }
 @media(max-width:620px) { body.admin-portal-shell .section-day-options { grid-template-columns:minmax(0,1fr); } }
+
+/* Suggestions for the Create Section course picker. */
+#ashford-create-section-form .section-course-matches {
+  margin: 4px 0 8px;
+  max-height: 18rem;
+  overflow: auto;
+  border: 1px solid #d5dfeb;
+  border-radius: 10px;
+  background: white;
+}
+#ashford-create-section-form .section-course-matches p {
+  margin: 0;
+  padding: .45rem .7rem;
+  color: #52657c;
+}
+#ashford-create-section-form .section-course-matches button.section-course-match {
+  width: 100% !important;
+  min-height: 0 !important;
+  padding: .55rem .7rem !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-align: left;
+  color: #17365d !important;
+  background: white !important;
+}
+#ashford-create-section-form .section-course-matches button.section-course-match:hover,
+#ashford-create-section-form .section-course-matches button.section-course-match:focus-visible {
+  background: #eaf2fc !important;
+}

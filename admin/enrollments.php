@@ -206,38 +206,78 @@ page_start('Enrollment Management', 'Admin', 'enrollments.php');
 .lookup-admin-actions .lookup-button,.lookup-admin-actions .lookup-remove-button{display:flex;align-items:center;justify-content:center;padding:4px 6px;line-height:1.15;white-space:normal}
 @media(max-width:1100px){.lookup-table{min-width:980px}}
 </style>
+
+<style id="ashford-enrollment-navigation">
+.lookup-record-link {
+    color:#145da5;
+    font-weight:650;
+    text-decoration:none;
+}
+.lookup-record-link:hover {
+    text-decoration:underline;
+}
+.lookup-table td:first-child {
+    white-space:nowrap;
+    overflow-wrap:normal;
+}
+.lookup-table th {
+    white-space:normal;
+}
+.lookup-table col:nth-child(1) {
+    width:6%;
+}
+.lookup-table col:nth-child(8) {
+    width:25.5%;
+}
+.lookup-table th::before,
+.lookup-table th::after {
+    display:none!important;
+}
+.lookup-course-name {
+    display:block;
+    font-size:12px;
+    color:#183654;
+    margin:3px 0;
+}
+.lookup-table td {
+    font-size:12px;
+}
+.lookup-table th,
+.lookup-table td {
+    padding:5px 7px;
+}
+</style>
+<style id="ashford-enrollment-table-layout">
+.lookup-scroll{width:100%;min-width:0;overflow-x:auto}
+.lookup-table{width:100%;min-width:1500px;table-layout:fixed}
+.lookup-table col:nth-child(1){width:5%}
+.lookup-table col:nth-child(2){width:11%}
+.lookup-table col:nth-child(3){width:13%}
+.lookup-table col:nth-child(4){width:15%}
+.lookup-table col:nth-child(5){width:11%}
+.lookup-table col:nth-child(6){width:8%}
+.lookup-table col:nth-child(7){width:12%}
+.lookup-table col:nth-child(8){width:25%}
+.lookup-table thead th{font-size:11px;line-height:1.25;letter-spacing:.04em;white-space:normal;overflow-wrap:normal;word-break:normal;vertical-align:bottom}
+.lookup-table th,.lookup-table td{padding:8px 9px;vertical-align:top}
+.lookup-table td{line-height:1.4}
+.lookup-courses{gap:7px}
+.lookup-course{padding:8px 9px}
+.lookup-admin-actions{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}
+@media(max-width:1100px){.lookup-table{min-width:1500px}}
+</style>
+
+<style id="ashford-enrollment-compact-course-grid">
+.lookup-courses{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;width:100%;min-width:0}
+.lookup-course{min-width:0;padding:2px 0;border:0;border-radius:0;background:transparent}
+.lookup-course strong{display:inline;font-size:12px;line-height:1.3;white-space:nowrap}
+.lookup-course-name{display:inline;font-size:12px;line-height:1.3;margin:0;overflow-wrap:anywhere}
+@media(max-width:1100px){.lookup-courses{grid-template-columns:1fr}}
+</style>
+
 <div class="lookup-page">
  <header class="lookup-head"><div><h1>Student Enrollment Lookup</h1><p>Review student enrollment, academic, and schedule information.</p></div><span class="lookup-badge"><?= $adminLevel === 1 ? 'Full-Access' : 'Read-Only' ?></span></header>
  <?php flash(); ?>
- <?php if ($adminLevel === 1): ?>
- <section class="lookup-panel" aria-labelledby="grade-request-heading">
-  <h2 id="grade-request-heading">Faculty grade correction requests <span class="lookup-chip"><?= count($pendingGradeRequests) ?> pending</span></h2>
-  <p class="lookup-summary">Review the faculty member’s reason and requested change. Approval updates the component grade and recalculates the official Overall when both components are published.</p>
-  <?php if (!$pendingGradeRequests): ?><p class="lookup-empty">No pending grade correction requests for <?= e($semesterName) ?>.</p>
-  <?php else: ?><div class="lookup-scroll"><table class="lookup-request-table"><thead><tr><th scope="col">Student / course</th><th scope="col">Requested by</th><th scope="col">Grade change</th><th scope="col">Faculty reason</th><th scope="col">Review</th></tr></thead><tbody>
-   <?php foreach ($pendingGradeRequests as $request):
-    $requestStage = (string)($request['grade_component'] ?? '');
-    $legacyRequest = !in_array($requestStage,['Midterm','Final'],true) || !in_array((string)($request['requested_action']??''),['Change','Remove'],true);
-   ?>
-    <tr>
-     <td><strong><?= e((string)$request['student_ID']) ?> — <?= e($request['student_Name']) ?></strong><span class="lookup-muted"><?= e((string)$request['course_ID']) ?> — <?= e((string)$request['course_Name']) ?> · CRN <?= (int)$request['CRN'] ?> · <?= e($request['semester_Name']) ?></span></td>
-     <td><?= e($request['faculty_Name'] ?: ('Faculty '.$request['requested_By'])) ?><span class="lookup-muted"><?= e($request['created_At']) ?></span></td>
-     <td><?php if ($legacyRequest): ?><span class="lookup-chip warn">Earlier request format</span><?php else: ?><strong><?= e($requestStage) ?>:</strong> <?= e((string)$request['original_Grade']) ?> → <?= $request['requested_action']==='Remove'?'Remove':e((string)$request['requested_grade']) ?><?php endif; ?></td>
-     <td><div class="lookup-request-reason"><?= e((string)$request['reason']) ?></div></td>
-     <td>
-      <?php if ($legacyRequest): ?><div class="lookup-request-actions"><span class="lookup-muted">This earlier request lacks a grade component and requested value; it cannot be approved automatically.</span><form method="post" action="actions/grade_correction_request_review.php" onsubmit="return confirm('Reject this incomplete earlier request?');"><?= csrf_field() ?><input type="hidden" name="request_id" value="<?= (int)$request['request_ID'] ?>"><input type="hidden" name="semester_id" value="<?= $semesterID ?>"><input type="hidden" name="decision" value="reject"><label class="sr-only" for="request-note-<?= (int)$request['request_ID'] ?>">Reason for rejecting request <?= (int)$request['request_ID'] ?></label><textarea id="request-note-<?= (int)$request['request_ID'] ?>" name="review_notes" maxlength="500" required placeholder="Reason for rejection"></textarea><button class="lookup-remove-button reject" type="submit">Reject</button></form></div>
-      <?php else: ?>
-       <div class="lookup-request-actions">
-        <form method="post" action="actions/grade_correction_request_review.php" onsubmit="return confirm('Approve this faculty correction request and update the grade?');"><?= csrf_field() ?><input type="hidden" name="request_id" value="<?= (int)$request['request_ID'] ?>"><input type="hidden" name="semester_id" value="<?= $semesterID ?>"><input type="hidden" name="decision" value="approve"><button class="lookup-button" type="submit">Approve</button></form>
-        <form method="post" action="actions/grade_correction_request_review.php" onsubmit="return confirm('Reject this faculty correction request?');"><?= csrf_field() ?><input type="hidden" name="request_id" value="<?= (int)$request['request_ID'] ?>"><input type="hidden" name="semester_id" value="<?= $semesterID ?>"><input type="hidden" name="decision" value="reject"><label class="sr-only" for="request-note-<?= (int)$request['request_ID'] ?>">Reason for rejecting request <?= (int)$request['request_ID'] ?></label><textarea id="request-note-<?= (int)$request['request_ID'] ?>" name="review_notes" maxlength="500" required placeholder="Reason for rejection"></textarea><button class="lookup-remove-button reject" type="submit">Reject</button></form>
-       </div>
-      <?php endif; ?>
-     </td>
-    </tr>
-   <?php endforeach; ?>
-  </tbody></table></div><?php endif; ?>
- </section>
- <?php endif; ?>
  <section class="lookup-panel" aria-labelledby="lookup-heading"><h2 id="lookup-heading">Search enrollments</h2>
   <form method="get" action="enrollments.php" class="lookup-grid" role="search">
    <div class="lookup-field"><label for="lookup-semester">Semester</label><select id="lookup-semester" name="semester"><?php foreach ($terms as $term): ?><option value="<?= (int)$term['semester_ID'] ?>" <?= (int)$term['semester_ID']===$semesterID?'selected':'' ?>><?= e($term['semester_Name']) ?></option><?php endforeach; ?></select></div>
@@ -247,9 +287,20 @@ page_start('Enrollment Management', 'Admin', 'enrollments.php');
    <div class="lookup-actions"><button class="lookup-button" type="submit">Search</button><a class="lookup-button secondary" href="enrollments.php?semester=<?= $semesterID ?>">Reset</a></div>
   </form>
   <p class="lookup-summary" aria-live="polite">Showing <?= number_format($firstRow) ?>–<?= number_format($lastRow) ?> of <?= number_format($totalRows) ?> students for <?= e($semesterName) ?>. <?= $adminLevel === 1 ? 'Full-Access administrators may add eligible enrollments or remove unprotected enrollments.' : 'Lookup is read-only.' ?></p>
-  <div class="lookup-scroll"><table class="lookup-table"><colgroup><col><col><col><col><col><col><col><col></colgroup><thead><tr><th scope="col">ID</th><th scope="col">Student Name</th><th scope="col">Email</th><th scope="col">Academic Information</th><th scope="col">Semester Status</th><th scope="col">Holds</th><th scope="col">Faculty Email</th><th scope="col">Registered Courses</th></tr></thead><tbody>
+  <div class="lookup-scroll"><table class="lookup-table" data-as-ui-ready="1" data-ashford-enhanced="1"><colgroup><col><col><col><col><col><col><col><col></colgroup><thead><tr><th scope="col">ID</th><th scope="col">Student Name</th><th scope="col">Email</th><th scope="col">Academic Information</th><th scope="col">Semester Status</th><th scope="col">Holds</th><th scope="col">Faculty Email</th><th scope="col">Registered Courses</th></tr></thead><tbody>
   <?php if (!$students): ?><tr><td colspan="8" class="lookup-empty">No student records match these filters.</td></tr><?php else: foreach ($students as $student): $id=(int)$student['student_ID'];$status=$statusByStudent[$id]??null;$registered=$coursesByStudent[$id]??[]; ?>
-   <tr><td class="lookup-student"><?= e((string)$id) ?></td><td><span class="lookup-student"><?= e($student['student_Name']) ?></span></td><td><?= e($student['user_Email']??'Email unavailable') ?></td>
+   <tr><td class="lookup-student">
+    <a class="lookup-record-link"
+       href="degree-audit.php?student_id=<?= $id ?>">
+        <?= e((string)$id) ?>
+    </a>
+</td>
+<td>
+    <a class="lookup-record-link lookup-student"
+       href="degree-audit.php?student_id=<?= $id ?>">
+        <?= e($student['student_Name']) ?>
+    </a>
+</td><td><?= e($student['user_Email']??'Email unavailable') ?></td>
     <td><?= e($student['student_Type']) ?><span class="lookup-muted">Year <?= e((string)$student['student_Year']) ?> · Major: <?= e($student['major_Name']??'Not listed') ?></span><span class="lookup-muted">Minor: <?= e($student['minor_Names']?:'None listed') ?></span></td>
     <td><span class="lookup-chip <?= ($status['status']??'')==='Overloaded'?'bad':'' ?>"><?= e($status['status']??'Unavailable') ?></span><span class="lookup-muted"><?= number_format((int)($status['registered_credits']??0)) ?> registered credits</span></td>
     <td><?php if (trim((string)($student['holds']??''))===''): ?><span class="lookup-chip">No current hold</span><?php else: ?><span class="lookup-chip warn"><?= e($student['holds']) ?></span><?php endif; ?></td>
@@ -276,41 +327,10 @@ page_start('Enrollment Management', 'Admin', 'enrollments.php');
        $correctionWindow=grade_correction_deadline_status($pdo,(int)$course['CRN']);
       ?>
        <div class="lookup-course">
-        <strong><?= e($course['course_ID']??'Course unavailable') ?> — <?= e($course['course_Name']??'') ?></strong>
-        <span class="lookup-muted">CRN <?= e((string)$course['CRN']) ?> · Section <?= e(str_pad((string)($course['section_No']??''),2,'0',STR_PAD_LEFT)) ?> · <?= e((string)($course['course_Credits']??0)) ?> credits · <?= e($course['course_Type']??'') ?></span>
-        <span class="lookup-muted"><?= e($course['meeting_Days']?:'Days not listed') ?> <?= e(format_time_range($course['meeting_Start']??null,$course['meeting_End']??null)) ?> · <?= e(trim(($course['lecture_Room']??'').' '.(($course['lab_Room']??'')!==''?'Lab '.$course['lab_Room']:''))?:'Room not listed') ?></span>
-        <span class="lookup-chip <?= ($mismatch||$cancelled)?'bad':'' ?>"><?= e($courseStatus) ?></span>
-        <?php if ($adminLevel===1 && ($gradeComponents['midterm']['exists']||$gradeComponents['final']['exists'])): ?>
-         <details class="lookup-grade-correction">
-          <summary>Correct Midterm or Final grade</summary>
-          <div class="lookup-grade-correction-content">
-           <p>Official Overall: <?= $officialGrade!==''?e($officialGrade):'Not published' ?>. Corrections require a reason and are recorded in the audit log.</p>
-           <?php if (!$correctionWindow[0]): ?><p class="lookup-grade-correction-blocked"><?= e($correctionWindow[1]) ?></p><?php else: ?>
-            <?php foreach ($gradeComponents as $stage=>$component): if (!$component['exists'] || ($component['grade']===null && $component['published']!==1)) continue; $formID='grade-fix-'.$id.'-'.$course['CRN'].'-'.$stage; ?>
-             <form id="<?= e($formID) ?>" class="lookup-grade-correction-form" method="post" action="actions/grade_correction.php" onsubmit="return confirm('Apply this <?= e(strtolower($component['label'])) ?> grade correction? The change will be audit logged.');">
-              <?= csrf_field() ?>
-              <input type="hidden" name="student_id" value="<?= $id ?>"><input type="hidden" name="crn" value="<?= (int)$course['CRN'] ?>"><input type="hidden" name="semester_id" value="<?= (int)$course['semester_ID'] ?>"><input type="hidden" name="grade_stage" value="<?= e($stage) ?>">
-              <input type="hidden" name="student_search" value="<?= e($studentSearch) ?>"><input type="hidden" name="faculty_search" value="<?= e($facultySearch) ?>">
-              <div><label for="<?= e($formID) ?>-grade"><?= e($component['label']) ?> · <?= e($component['grade']??'—') ?> (<?= $component['published']===1?'Published':'Draft' ?>)</label><select id="<?= e($formID) ?>-grade" name="grade_value" required>
-               <?php if ($component['grade']!==null && !array_key_exists(strtoupper((string)$component['grade']),grade_point_scale())): ?><option value="<?= e((string)$component['grade']) ?>" selected>Current <?= e($component['grade']) ?> (unsupported)</option><?php endif; ?>
-               <?php foreach (grade_point_scale() as $letter=>$_points): ?><option value="<?= e($letter) ?>" <?= strtoupper((string)$component['grade'])===$letter?'selected':'' ?>><?= e($letter) ?></option><?php endforeach; ?>
-               <option value="__REMOVE__" <?= trim((string)$component['grade'])===''?'selected':'' ?>>Remove grade</option>
-              </select></div>
-              <div><label for="<?= e($formID) ?>-reason">Reason for correction</label><input id="<?= e($formID) ?>-reason" type="text" name="reason" maxlength="500" required placeholder="Required reason"></div>
-              <button type="submit">Apply</button>
-             </form>
-            <?php endforeach; ?>
-           <?php endif; ?>
-           <?php if ($legacyGradeProtected): ?><p class="lookup-grade-correction-blocked">Correction is blocked because a legacy Enrollment or Student History grade is linked to this record; clearing the new component could expose that older grade again.</p><?php endif; ?>
-          </div>
-         </details>
-        <?php endif; ?>
+        <strong>CRN <?= (int)$course['CRN'] ?></strong>
+        <span class="lookup-course-name"><?= e($course['course_ID']??'Course unavailable') ?> · <?= e($course['course_Name']??'') ?></span>
        </div>
       <?php endforeach; ?></div><?php endif; ?>
-     <?php if ($adminLevel === 1): ?>
-      <form class="lookup-admin-actions" method="post" action="actions/enrollments_manage.php"><?= csrf_field() ?><input type="hidden" name="action" value="add"><input type="hidden" name="student_id" value="<?= $id ?>"><input type="hidden" name="semester_id" value="<?= $semesterID ?>"><input type="hidden" name="return_semester" value="<?= $semesterID ?>"><input type="hidden" name="return_department" value="<?= e((string)($departmentID ?? '')) ?>"><input type="hidden" name="return_student_search" value="<?= e($studentSearch) ?>"><input type="hidden" name="return_faculty_search" value="<?= e($facultySearch) ?>"><input type="hidden" name="return_page" value="<?= $page ?>"><label class="sr-only" for="add-crn-<?= $id ?>">Section CRN to enroll student <?= $id ?></label><input id="add-crn-<?= $id ?>" type="number" name="crn" min="1" step="1" required placeholder="Section CRN"><button class="lookup-button" type="submit">Add enrollment</button></form>
-      <form class="lookup-admin-actions" method="post" action="actions/enrollments_manage.php" onsubmit="return confirm('Remove this enrollment? Protected academic records cannot be removed.');"><?= csrf_field() ?><input type="hidden" name="action" value="remove"><input type="hidden" name="student_id" value="<?= $id ?>"><input type="hidden" name="semester_id" value="<?= $semesterID ?>"><input type="hidden" name="return_semester" value="<?= $semesterID ?>"><input type="hidden" name="return_department" value="<?= e((string)($departmentID ?? '')) ?>"><input type="hidden" name="return_student_search" value="<?= e($studentSearch) ?>"><input type="hidden" name="return_faculty_search" value="<?= e($facultySearch) ?>"><input type="hidden" name="return_page" value="<?= $page ?>"><label class="sr-only" for="remove-crn-<?= $id ?>">Enrolled section CRN to remove for student <?= $id ?></label><input id="remove-crn-<?= $id ?>" type="number" name="crn" min="1" step="1" required placeholder="Enrolled CRN"><button class="lookup-remove-button" type="submit">Remove</button></form>
-     <?php endif; ?>
     </td>
    </tr>
   <?php endforeach; endif; ?>

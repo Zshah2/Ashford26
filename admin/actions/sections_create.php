@@ -44,6 +44,14 @@ if ((int) ($lock['acquired'] ?? 0) !== 1) {
 
 try {
 	$pdo->beginTransaction();
+	$savedDraft = one($pdo, 'SELECT draft_ID FROM Course_Section_Draft WHERE course_ID = ? AND semester_ID = ? AND section_No = ? FOR UPDATE', [$courseID, $semesterID, $sectionNo]);
+	$draftID = (int) ($selectedSectionDraft['draft_ID'] ?? 0);
+	if ($sectionDraftID > 0 && (!$draftID || (int) ($savedDraft['draft_ID'] ?? 0) !== $draftID)) {
+		throw new DomainException('Finalize the original draft using its saved course, semester, and section number.');
+	}
+	if ($savedDraft && !$draftID) {
+		throw new DomainException('This section number is reserved by a draft. Open the draft to finalize it.');
+	}
 	$nextCRN = $manualCRN !== ''
 		? (int) $manualCRN
 		: (int) (one($pdo, 'SELECT COALESCE(MAX(CRN), 10000) AS max_crn FROM Course_Section')['max_crn'] ?? 10000) + 1;
@@ -81,6 +89,9 @@ try {
 		$nextCRN, $courseID, $sectionNo, $facultyID, $timeSlotID, $timeSlotID2 > 0 ? $timeSlotID2 : null,
 		$lectureID, $labID, $semesterID, $validation['remaining_seats'],
 	]);
+	if ($draftID > 0) {
+		$pdo->prepare('DELETE FROM Course_Section_Draft WHERE draft_ID = ?')->execute([$draftID]);
+	}
 	audit_log($pdo, 'Create', 'Course_Section', (string) $nextCRN, 'Section created');
 	if (master_schedule_get($pdo, $semesterID) !== null) master_schedule_touch($pdo, $semesterID, $adminID);
 	$pdo->commit();

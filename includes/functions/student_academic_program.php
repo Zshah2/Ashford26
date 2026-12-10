@@ -189,3 +189,16 @@ function resolve_student_academic_program(PDO $pdo, int $studentID): array
 		'review_message' => $message,
 	];
 }
+
+/** Sort by numeric course level, with capstones last within their level. */
+function compare_academic_course_order(array $left, array $right): int
+{
+    $key = static function (array $row): array {
+        $code = trim((string)($row['course_ID'] ?? $row['course_Code'] ?? ''));
+        $number = preg_match('/([0-9]+)$/', $code, $matches) ? (int)$matches[1] : PHP_INT_MAX;
+        $level = intdiv($number, 1000);
+        $capstone = preg_match('/\bcapstone\b/i', (string)($row['course_Name'] ?? '')) === 1;
+        return [$level, (int)$capstone, $number, strtoupper($code)];
+    };
+    return $key($left) <=> $key($right);
+}

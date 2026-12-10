@@ -100,7 +100,7 @@ admin_block_direct_include(__FILE__);
 
     <?php if ($query !== ''): ?>
     <div class="table-wrap" style="margin-top:18px">
-        <table>
+        <table data-as-ui-ready="true" data-ashford-enhanced="true">
             <thead>
                 <tr><th>Student ID</th><th>Student Name</th><th>Action</th></tr>
             </thead>
@@ -127,7 +127,55 @@ admin_block_direct_include(__FILE__);
 
 <?php if ($selectedStudent): ?>
 <section style="margin:16px 0;padding:18px;border:1px solid #d5dfeb;border-radius:10px;background:#fff">
-    <?php if ($adminDegreeAuditHolds): ?>
+    <!-- ASHFORD_DIRECT_HOLD_CONTROLS -->
+<style>
+.admin-audit-page form:has(input[value="degree_audit"]) select,
+.admin-audit-page form:has(input[value="degree_audit"]) input[type="date"],
+.admin-audit-page form:has(input[value="degree_audit"]) button {
+    height: 40px;
+    min-height: 40px;
+    box-sizing: border-box;
+    border-radius: 7px;
+}
+
+.admin-audit-page form:has(input[value="degree_audit"]) select {
+    min-width: 220px;
+    padding: 0 12px;
+    background: #fff;
+    border: 1px solid #a9bdd4;
+}
+
+.admin-audit-page form:has(input[value="degree_audit"]) label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+}
+</style>
+
+
+<?php
+$holdAdminProfile = one(
+    $pdo,
+    'SELECT security_Level FROM Admin WHERE user_ID = ?',
+    [(int)$_SESSION['user_id']]
+);
+
+$canManageAuditHolds =
+    ($holdAdminProfile['security_Level'] ?? '') === 'Full-Access'
+    && !is_read_only();
+
+$availableAuditHolds = $pdo->query(
+    'SELECT hold_ID, hold_Type FROM Hold ORDER BY hold_Type'
+)->fetchAll(PDO::FETCH_ASSOC);
+
+$activeAuditHoldIDs = array_map(
+    'intval',
+    array_column($adminDegreeAuditHolds, 'hold_ID')
+);
+?>
+
+<?php if ($adminDegreeAuditHolds): ?>
         <h3 style="margin:0 0 8px;color:#a32626">🔒 Account Restricted — Active Holds</h3>
         <p>This student has <?= count($adminDegreeAuditHolds) ?> active hold(s).</p>
         <?php foreach ($adminDegreeAuditHolds as $hold): ?>
@@ -145,106 +193,176 @@ admin_block_direct_include(__FILE__);
             </div>
         <?php endforeach; ?>
         <p style="margin-top:12px">Registration is restricted while applicable holds remain active. Degree Audit remains viewable by Admins.</p>
-<a
-    data-degree-audit-manage-holds
-    class="btn"
-    style="display:inline-block;margin-top:12px"
-    href="<?= e(url('admin/users.php')) ?>?tab=holds&amp;student_id=<?= (int)$selectedStudent['user_ID'] ?>"
->
-    Manage Holds
-</a>
+
 
     <?php else: ?>
         <h3 style="margin:0;color:#16703b">✓ Account Clear — No Active Holds</h3>
     <?php endif; ?>
+
+<?php if ($canManageAuditHolds): ?>
+
+<div style="margin-top:14px;padding:14px;
+            background:#edf4fc;border-radius:8px">
+
+    <form method="post"
+          action="<?= e(url('admin/users.php')) ?>"
+          style="display:flex;gap:12px;align-items:end;flex-wrap:wrap"
+          >
+
+        <?= csrf_field() ?>
+
+        <input type="hidden" name="action" value="add_hold">
+        <input type="hidden" name="return_to" value="degree_audit">
+        <input type="hidden" name="student_id"
+               value="<?= (int)$selectedStudent['user_ID'] ?>">
+        <input type="hidden" name="semester"
+               value="<?= (int)$studentAuditSemesterID ?>">
+
+        <div>
+            <label>Hold Type</label>
+            <select name="hold_id" required>
+                <option value="">Select hold type</option>
+
+                <?php foreach ($availableAuditHolds as $holdOption): ?>
+                    <?php if (in_array(
+                        (int)$holdOption['hold_ID'],
+                        $activeAuditHoldIDs,
+                        true
+                    )) continue; ?>
+
+                    <option value="<?= (int)$holdOption['hold_ID'] ?>">
+                        <?= e($holdOption['hold_Type']) ?>
+                    </option>
+
+                <?php endforeach; ?>
+            </select>
+        </div>
+
+        <div>
+            <label>Hold Date</label>
+            <input type="date" name="hold_date"
+                   value="<?= e(date('Y-m-d')) ?>" required>
+        </div>
+
+        <button class="btn" type="submit">Place Hold</button>
+
+    </form>
+
+    <?php foreach ($adminDegreeAuditHolds as $activeHold): ?>
+
+        <form method="post"
+              action="<?= e(url('admin/users.php')) ?>"
+              style="display:flex;align-items:center;
+                     justify-content:space-between;
+                     gap:12px;margin-top:12px"
+              >
+
+            <?= csrf_field() ?>
+
+            <input type="hidden" name="action" value="remove_hold">
+            <input type="hidden" name="return_to" value="degree_audit">
+            <input type="hidden" name="student_id"
+                   value="<?= (int)$selectedStudent['user_ID'] ?>">
+            <input type="hidden" name="semester"
+                   value="<?= (int)$studentAuditSemesterID ?>">
+            <input type="hidden" name="hold_id"
+                   value="<?= (int)$activeHold['hold_ID'] ?>">
+
+            <strong><?= e($activeHold['hold_Type']) ?></strong>
+
+            <button class="btn danger small" type="submit">
+                Remove Hold
+            </button>
+
+        </form>
+
+    <?php endforeach; ?>
+
+</div>
+
+<?php endif; ?>
+
 </section>
 <?php endif; ?>
 
 <?php if ($selectedStudent): ?>
 
-<section class="card">
-    <div class="admin-audit-heading">
-        <h2>Student Information</h2>
-        <?php if ($studentAuditSemesters): ?>
-        <form method="get" action="degree-audit.php" class="admin-audit-semester-form">
-            <input type="hidden" name="student_id" value="<?= (int)$selectedStudent['user_ID'] ?>">
-            <div>
-                <label for="admin-audit-semester">Semester enrollment</label>
-                <select id="admin-audit-semester" name="semester">
-                    <?php foreach ($studentAuditSemesters as $term): ?>
-                        <option value="<?= (int)$term['semester_ID'] ?>" <?= (int)$studentAuditSemesterID === (int)$term['semester_ID'] ? 'selected' : '' ?>><?= e($term['semester_Name']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <button class="btn" type="submit">View</button>
-        </form>
-        <?php endif; ?>
-    </div>
-    <div class="admin-audit-info">
-        <div>
-            <small>Full name</small>
-            <strong><?= e($studentAuditFullName ?: $selectedStudent['first_Name'].' '.$selectedStudent['last_Name']) ?></strong>
-        </div>
-        <div>
-            <small>Student ID</small>
-            <strong><?= e((string)$selectedStudent['user_ID']) ?></strong>
-        </div>
-        <div>
-            <small>Class standing</small>
-            <?php
-                $classStandingYear = trim((string)($studentAuditProfile['student_Year'] ?? ''));
-                $classStandingYear = preg_replace('/^Year\s*/i', '', $classStandingYear);
-                $classStanding = [
-                    '1' => 'Freshman',
-                    '2' => 'Sophomore',
-                    '3' => 'Junior',
-                    '4' => 'Senior',
-                ][$classStandingYear] ?? ($classStandingYear !== '' ? $classStandingYear : 'Not assigned');
-            ?>
-            <strong><?= e($classStanding) ?></strong>
-        </div>
-        <div>
-            <small>Degree type</small>
-            <strong><?= e((string)($studentAuditProfile['student_Type'] ?? 'Unavailable')) ?></strong>
-        </div>
-        <div>
-            <small>Cumulative GPA</small>
-            <strong><?= e($studentAuditGpa === null ? 'N/A' : number_format((float)$studentAuditGpa, 2)) ?></strong>
-        </div>
-        <div>
-            <small>Earned credits</small>
-            <strong><?= e((string)$studentAuditEarnedCredits) ?></strong>
-        </div>
-        <div>
-            <small>Registered credits · <?= e($studentAuditSemesterName ?: 'Selected semester') ?></small>
-            <strong><?= e((string)($studentAuditSemesterStatus['registered_credits'] ?? 0)) ?></strong>
-        </div>
-        <div>
-            <small>Semester enrollment status</small>
-            <strong><?= e((string)($studentAuditSemesterStatus['status'] ?? 'Unavailable')) ?></strong>
-        </div>
-        <div>
-            <small>Primary Major</small>
-            <strong><?= e(($studentAcademicProgram['academic_level'] ?? '') === 'Graduate' ? 'Not applicable' : $primaryMajorName) ?></strong>
-        </div>
-        <div>
-            <small>Additional / Declared Majors</small>
-            <strong><?= e($majorNames ? implode(', ', $majorNames) : 'None recorded') ?></strong>
-        </div>
-        <div>
-            <small>Minor</small>
-            <strong><?= e($minorName) ?></strong>
-        </div>
-        <div>
-            <small>Degree Program</small>
-            <strong><?= e($degreeProgramName) ?></strong>
-        </div>
-        <div>
-            <small>Academic Advisor</small>
-            <strong><?= e($adminAdvisorName) ?></strong>
-        </div>
-    </div>
-</section>
+
+<!-- ASHFORD_SHARED_ADMIN_AUDIT -->
+
+<div style="display:flex;justify-content:space-between;
+            align-items:center;gap:12px;flex-wrap:wrap">
+<div style="margin-bottom:12px">
+    <a class="btn small light"
+       href="enrollments.php"
+       onclick="return ashfordAdminBack()">
+        &larr; Back
+    </a>
+</div>
+
+<script>
+function ashfordAdminBack() {
+    if (!document.referrer) return true;
+
+    try {
+        const previous = new URL(document.referrer);
+        const current = new URL(window.location.href);
+
+        if (
+            previous.origin === current.origin &&
+            previous.pathname.includes('/admin/') &&
+            previous.href !== current.href &&
+            !previous.pathname.includes('/actions/') &&
+            window.history.length > 1
+        ) {
+            window.location.assign(previous.href);
+            return false;
+        }
+    } catch (error) {}
+
+    return true;
+}
+</script><div style="display:flex;gap:8px;flex-wrap:wrap">
+    <a class="btn small light"
+       href="enrollments.php?student_search=<?= (int)$selectedStudent['user_ID'] ?>&amp;semester=<?= (int)$studentAuditSemesterID ?>">
+        Enrollment
+    </a>
+
+    <a class="btn small light"
+       href="attendance-history.php?student_id=<?= (int)$selectedStudent['user_ID'] ?>&amp;semester=<?= (int)$studentAuditSemesterID ?>">
+        Attendance History
+    </a>
+</div>
+</div>
+
+<?php
+// Render the same Degree Audit used by Student and Faculty.
+// Preserve the selected student when changing semesters.
+
+ob_start();
+
+require __DIR__ . '/../../student/partials/degree_audit_view.php';
+
+$adminSharedAuditHTML = ob_get_clean();
+
+$adminSharedAuditHTML = str_replace(
+    '<form class="da-picker" method="get" action="degree-audit.php">',
+    '<form class="da-picker" method="get" action="degree-audit.php">'
+    . '<input type="hidden" name="student_id" value="'
+    . (int)$selectedStudent['user_ID']
+    . '">',
+    $adminSharedAuditHTML
+);
+
+$adminSharedAuditHTML = str_replace(
+    'Track your program requirements and completed coursework.',
+    'Student program requirements and completed coursework.',
+    $adminSharedAuditHTML
+);
+
+echo $adminSharedAuditHTML;
+?>
+
 
 <?php if (!empty($studentAcademicProgram['needs_review']) || ($adminAdvisorDiagnostic && !$adminAdvisorDiagnostic['matches_student_department']) || !empty($adminAcademicProgramSources['missing_undergraduate_subtype'])): ?>
 <details class="admin-audit-review">
@@ -280,78 +398,7 @@ admin_block_direct_include(__FILE__);
 </details>
 <?php endif; ?>
 
-<section class="card">
-    <h2>Degree Requirements</h2>
-    <p class="muted">
-        Requirements are evaluated against the student's best recorded
-        grade in academic history.
-    </p>
 
-    <?php if (!$audits): ?>
-        <p>No declared programs were found for this student.</p>
-    <?php endif; ?>
-
-    <?php foreach ($audits as $audit): ?>
-        <?php
-            $total = (int)$audit['total'];
-            $completed = (int)$audit['completed'];
-            $percentage = $total > 0
-                ? (int)round(100 * $completed / $total)
-                : 0;
-        ?>
-        <div class="admin-audit-requirement">
-            <div class="admin-audit-heading">
-                <div>
-                    <strong><?= e($audit['type'].' — '.$audit['name']) ?></strong>
-                    <?php if ($audit['primary']): ?>
-                        <span class="badge">Primary</span>
-                    <?php endif; ?>
-                </div>
-                <span><?= $completed ?> / <?= $total ?> requirements met</span>
-            </div>
-
-            <?php if ($total > 0): ?>
-                <div class="admin-audit-progress">
-                    <div style="width:<?= $percentage ?>%"></div>
-                </div>
-                <div class="table-wrap">
-                    <table>
-                        <thead>
-                            <tr>
-                                <th>Course</th>
-                                <th>Course Name</th>
-                                <th>Minimum Grade</th>
-                                <th>Earned Grade</th>
-                                <th>Status</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                        <?php foreach ($audit['rows'] as $requirement): ?>
-                            <tr>
-                                <td><?= e((string)$requirement['course_ID']) ?></td>
-                                <td><?= e($requirement['course_Name']) ?></td>
-                                <td><?= e($requirement['min_Grade_Req']) ?></td>
-                                <td><?= e($requirement['grade'] ?? '—') ?></td>
-                                <td>
-                                    <?php if ($requirement['met']): ?>
-                                        <span class="badge">Complete</span>
-                                    <?php elseif ($requirement['grade'] !== null): ?>
-                                        Below required grade
-                                    <?php else: ?>
-                                        Not taken
-                                    <?php endif; ?>
-                                </td>
-                            </tr>
-                        <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            <?php else: ?>
-                <p class="muted">No published requirements for this program.</p>
-            <?php endif; ?>
-        </div>
-    <?php endforeach; ?>
-</section>
 
 <?php foreach ($semesterRecords as $semester): ?>
     <?php
@@ -372,7 +419,7 @@ admin_block_direct_include(__FILE__);
         </div>
 
         <div class="table-wrap">
-            <table>
+            <table data-as-ui-ready="true" data-ashford-enhanced="true">
                 <thead>
                     <tr>
                         <th>CRN</th>
@@ -419,3 +466,185 @@ admin_block_direct_include(__FILE__);
 <?php endif; ?>
 
 </div>
+\n
+<!-- ASHFORD_HOLD_MODAL -->
+
+<style>
+#ashfordHoldModal {
+    width: min(480px, 90vw);
+    padding: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    background: white;
+    color: #172b45;
+    box-shadow: 0 18px 60px #0003;
+}
+
+#ashfordHoldModal::backdrop {
+    background: rgba(15, 30, 50, .48);
+}
+
+.ahm-header {
+    background: #173456;
+    color: white;
+    padding: 16px 20px;
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.ahm-body {
+    padding: 20px;
+    line-height: 1.6;
+}
+
+.ahm-details {
+    background: #edf4fc;
+    padding: 14px;
+    border-radius: 6px;
+    margin: 14px 0;
+}
+
+.ahm-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid #dbe3ed;
+}
+
+#ahmConfirm {
+    background: #20568c;
+    color: white;
+}
+
+#ahmConfirm.ahm-remove {
+    background: #b42318;
+}
+</style>
+
+<dialog id="ashfordHoldModal"
+        aria-labelledby="ahmTitle">
+
+    <div class="ahm-header" id="ahmTitle">
+        Confirm Hold Placement
+    </div>
+
+    <div class="ahm-body">
+        <strong id="ahmMessage"></strong>
+
+        <div class="ahm-details">
+            <div><strong>Student ID:</strong>
+                <span id="ahmStudent"></span>
+            </div>
+
+            <div><strong>Hold Type:</strong>
+                <span id="ahmType"></span>
+            </div>
+
+            <div id="ahmDateRow">
+                <strong>Effective Date:</strong>
+                <span id="ahmDate"></span>
+            </div>
+        </div>
+
+        <p id="ahmNotice"></p>
+    </div>
+
+    <div class="ahm-footer">
+        <button type="button" class="btn light"
+                id="ahmCancel" autofocus>Cancel</button>
+
+        <button type="button" class="btn"
+                id="ahmConfirm">Confirm Hold</button>
+    </div>
+
+</dialog>
+
+<script>
+(function () {
+    const modal = document.getElementById('ashfordHoldModal');
+    const confirmBtn = document.getElementById('ahmConfirm');
+
+    let pendingForm = null;
+    let approvedForm = null;
+
+    document.addEventListener('submit', function (event) {
+        const form = event.target;
+
+        if (!form.matches(
+            'form:has(input[name="return_to"][value="degree_audit"])'
+        )) return;
+
+        const action = form.querySelector('[name="action"]')?.value;
+
+        if (!['add_hold', 'remove_hold'].includes(action)) return;
+
+        if (approvedForm === form) {
+            approvedForm = null;
+            return;
+        }
+
+        event.preventDefault();
+
+        pendingForm = form;
+
+        const removing = action === 'remove_hold';
+        const select = form.querySelector('select[name="hold_id"]');
+
+        const holdType = select
+            ? select.options[select.selectedIndex].text
+            : form.querySelector('strong')?.textContent || 'Selected hold';
+
+        document.getElementById('ahmTitle').textContent =
+            removing ? 'Confirm Hold Removal' : 'Confirm Hold Placement';
+
+        document.getElementById('ahmMessage').textContent =
+            removing
+                ? 'Remove this hold from the student account?'
+                : 'Place this hold on the student account?';
+
+        document.getElementById('ahmStudent').textContent =
+            form.querySelector('[name="student_id"]').value;
+
+        document.getElementById('ahmType').textContent = holdType;
+
+        document.getElementById('ahmDateRow').hidden = removing;
+
+        document.getElementById('ahmDate').textContent =
+            form.querySelector('[name="hold_date"]')?.value || '';
+
+        document.getElementById('ahmNotice').textContent =
+            removing
+                ? 'Restrictions associated with this hold will be lifted.'
+                : 'Applicable restrictions will take effect on the student account.';
+
+        confirmBtn.textContent =
+            removing ? 'Remove Hold' : 'Confirm Hold';
+
+        confirmBtn.classList.toggle('ahm-remove', removing);
+
+        modal.showModal();
+    });
+
+    document.getElementById('ahmCancel').addEventListener('click', () => {
+        modal.close();
+    });
+
+    modal.addEventListener('close', () => {
+        pendingForm = null;
+    });
+
+    confirmBtn.addEventListener('click', () => {
+        if (!pendingForm) return;
+
+        const form = pendingForm;
+        approvedForm = form;
+
+        modal.close();
+
+        form.requestSubmit();
+
+        approvedForm = null;
+    });
+})();
+</script>

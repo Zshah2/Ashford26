@@ -68,10 +68,26 @@ if ($deptID <= 0 || $email === '' || $phone === '') {
 	return;
 }
 
+$validChair = $chairID > 0 && one(
+    $pdo,
+    "SELECT fd.faculty_ID
+     FROM Faculty_Department fd
+     JOIN Faculty f ON f.faculty_ID = fd.faculty_ID
+     WHERE fd.faculty_ID = ?
+       AND fd.dept_ID = ?
+       AND fd.percent_Time > 0",
+    [$chairID, $deptID]
+);
+
+if (!$validChair) {
+    $error = 'The selected faculty chair must be affiliated with this department.';
+    return;
+}
+
 $pdo->prepare(
 	'UPDATE Department SET Email = ?, Phone_No = ?, chair_ID = ? WHERE dept_ID = ?'
 )->execute([$email, $phone, $chairID, $deptID]);
 
 audit_log($pdo, 'Update', 'Department', (string) $deptID, 'Department updated');
 
-redirect_with_flash(url('admin/academic.php'), 'success', 'Department updated.');
+redirect_with_flash(url('admin/academic.php?tab=departments'), 'success', 'Department updated.');

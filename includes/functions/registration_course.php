@@ -35,7 +35,7 @@ function check_course_level(PDO $pdo, int $studentID, array $section): ?string
 {
 	$student = one(
 		$pdo,
-		"SELECT student_Type
+		"SELECT student_Type, student_Year
 		FROM Student
 		WHERE student_ID = ?",
 		[$studentID]
@@ -57,6 +57,13 @@ function check_course_level(PDO $pdo, int $studentID, array $section): ?string
 		$section['course_Type'] === 'Undergraduate'
 	) {
 		return 'Graduate students cannot register for undergraduate courses.';
+	}
+
+	if (
+		$student['student_Type'] === 'Undergraduate' &&
+		(int) $student['student_Year'] < (int) ($section['course_level'] ?? 0)
+	) {
+		return 'Students must meet the course-level requirement before registering.';
 	}
 
 	return null;
@@ -87,6 +94,12 @@ function registration_record_precedes_term(array $record, array $targetSemester)
 		&& (string) $recordStart < (string) $targetStart;
 }
 
+/** Recognize both catalog numbers for the same Calculus II course. */
+function calculus_ii_canonical_course_id(string $courseID): string
+{
+	return $courseID === 'MA1002' ? 'MA2010' : $courseID;
+}
+
 /** Use the same historical-grade rule in registration and its course list. */
 function student_has_qualifying_prerequisite(
 	array $completedRecords,
@@ -95,7 +108,7 @@ function student_has_qualifying_prerequisite(
 	array $targetSemester
 ): bool {
 	foreach ($completedRecords as $record) {
-		if ((string) ($record['course_ID'] ?? '') !== $prerequisiteCourseID
+		if (calculus_ii_canonical_course_id((string) ($record['course_ID'] ?? '')) !== calculus_ii_canonical_course_id($prerequisiteCourseID)
 			|| !registration_record_precedes_term($record, $targetSemester)) {
 			continue;
 		}
@@ -236,7 +249,7 @@ function check_credit_limit(PDO $pdo, int $studentID, array $section): ?string
 		[$studentID, $section['semester_ID']]
 	);
 
-	$creditLimit = 16;
+	$creditLimit = student_credit_limit($pdo, $studentID);
 
 	$currentCredits = (int) ($credits['total'] ?? 0);
 	$courseCredits = (int) $section['course_Credits'];
@@ -314,6 +327,7 @@ function check_duplicate_course_semester(
 			WHERE e.student_ID = ?
 				AND e.semester_ID = ?
 				AND cs.course_ID = ?
+				AND cs.is_Cancelled = 0
 				AND e.CRN <> ?
 			LIMIT 1",
 		[

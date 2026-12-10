@@ -107,7 +107,9 @@
 .roster-correction-request{margin-top:10px;padding-top:9px;border-top:1px solid #dce5ef}
 .roster-correction-request>summary{color:#174a7b;font-size:12px;font-weight:750;cursor:pointer}
 .roster-correction-request form{display:grid;grid-template-columns:minmax(150px,.65fr) minmax(210px,1fr) auto;gap:8px;align-items:end;margin-top:8px;padding:10px;border:1px solid #d9e4f0;border-radius:8px;background:#f7f9fc}
-.roster-correction-request label{display:block;color:#344d69;font-size:11px;font-weight:700}
+.roster-correction-request form[hidden]{display:none}
+    .roster-correction-request button:disabled{background:#e9eef5;border-color:#ccd6e3;color:#52657c;cursor:not-allowed}
+    .roster-correction-request label{display:block;color:#344d69;font-size:11px;font-weight:700}
 .roster-correction-request select,.roster-correction-request textarea{box-sizing:border-box;width:100%;margin-top:4px;border:1px solid #b9c9dc;border-radius:7px;background:#fff;color:#183654;font:inherit;font-size:12px;padding:7px 8px}
 .roster-correction-request select{height:36px}
 .roster-correction-request textarea{min-height:58px;resize:vertical}
@@ -155,6 +157,175 @@
 @media(max-width:900px){.roster-toolbar{grid-template-columns:minmax(0,1fr) minmax(140px,.55fr) auto auto}.roster-count{grid-column:1/-1;text-align:left}}
 @media(max-width:620px){.roster-toolbar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.roster-toolbar input,.roster-count{grid-column:1/-1}.roster-toolbar button{min-height:40px}.roster-grade-actions{align-items:stretch}.roster-grade-actions>p{flex-basis:100%}.roster-grade-actions>form{flex:1 1 100%}.roster-grade-actions>form button{width:100%}.roster-table-wrap{scrollbar-color:#8da9ca #edf2f8}}
 @media(prefers-reduced-motion:reduce){.roster-tab,.roster-course{transition:none}}
+
+/* V3_FINAL_ROSTER_WORKFLOW */
+
+.roster-shell {
+    max-width: 1440px;
+    gap: 12px;
+}
+
+.roster-intro,
+.roster-workload-bar,
+.roster-toolbar {
+    display: none !important;
+}
+
+.roster-history-menu {
+    margin-left: 0 !important;
+}
+
+.roster-history-menu > summary {
+    min-height: 30px;
+    padding: 5px 10px;
+    font-size: 12px;
+}
+
+.roster-history-menu > summary::after {
+    content: ' ▾';
+    margin-left: 5px;
+}
+
+.roster-card {
+    padding: 14px 16px;
+    box-shadow: none;
+}
+
+.roster-stats {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 0;
+    border-top: 1px solid #d4deeb;
+    padding-top: 12px;
+    margin-top: 12px;
+}
+
+.roster-stat {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    min-height: 0;
+    padding: 5px 16px;
+}
+
+.roster-stat + .roster-stat {
+    border-left: 1px solid #d4deeb;
+}
+
+.roster-stat strong {
+    font-size: 20px;
+}
+
+.roster-table {
+    width: 100%;
+    min-width: 0 !important;
+    table-layout: auto !important;
+}
+
+.roster-table th,
+.roster-table td {
+    width: auto !important;
+    min-width: 0 !important;
+    padding: 9px 10px !important;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.roster-table th {
+    font-size: 12px;
+    background: #edf2f8;
+    color: #173b66;
+}
+
+.roster-table .student-name,
+.roster-table .student-email {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    max-width: none;
+    overflow-wrap: anywhere;
+}
+
+.roster-table .student-name a {
+    color: #174d91;
+    font-weight: 600;
+}
+
+.roster-table > thead > tr > th:nth-child(7),
+.roster-table > thead > tr > th:nth-child(8),
+.roster-table > thead > tr > th:nth-child(9),
+.roster-table > tbody > tr.roster-student-row > td:nth-child(7),
+.roster-table > tbody > tr.roster-student-row > td:nth-child(8),
+.roster-table > tbody > tr.roster-student-row > td:nth-child(9) {
+    display: none;
+}
+
+.roster-grade-select {
+    width: 90px;
+    min-height: 34px;
+}
+
+.roster-locked-grade {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 650;
+    color: #173b66;
+}
+
+.roster-lock-icon {
+    width: 13px;
+    height: 13px;
+    color: #66768a;
+    flex-shrink: 0;
+}
+
+.roster-final-window {
+    padding: 10px 0;
+    color: #52657c;
+    font-size: 13px;
+}
+
+.roster-submit-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 14px 0 0;
+}
+
+.roster-submit-final {
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 6px;
+    background: #173b66;
+    color: #fff;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.roster-submit-final:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.roster-course-heading {
+    margin-top: 14px;
+    color: #173b66;
+}
+
+@media(max-width: 800px) {
+    .roster-table {
+        min-width: 760px !important;
+    }
+}
+
+.roster-request-dialog{width:min(32rem,calc(100% - 2rem));border:1px solid #aabbd0;border-radius:12px;padding:1.25rem;color:#173553}
+.roster-request-dialog::backdrop{background:#10223977}
+.roster-request-dialog label{display:grid;gap:.35rem;margin:.75rem 0}
+.roster-request-dialog select,.roster-request-dialog textarea{width:100%;box-sizing:border-box}
+.roster-detail-row .roster-correction-request{display:none}
 </style>
 
 <div class="roster-shell">
@@ -176,7 +347,7 @@
         <?php $historicalOptions = array_values(array_filter($semesterOptions, static fn(array $option): bool => !in_array((string)$option['semester_Name'], ['Fall 2026','Spring 2027'], true))); ?>
         <?php if ($historicalOptions): ?>
             <details class="roster-history-menu" <?= $isHistoricalSemester ? 'open' : '' ?>>
-                <summary class="roster-tab <?= $isHistoricalSemester ? 'active' : '' ?>"><?= $isHistoricalSemester ? e($semesterName) : 'Historical Semesters' ?></summary>
+                <summary class="roster-tab <?= $isHistoricalSemester ? 'active' : '' ?>"><?= $isHistoricalSemester ? e($semesterName) : 'History' ?></summary>
                 <div class="roster-history-options">
                     <?php foreach ($historicalOptions as $option): $optionId = (int)$option['semester_ID']; ?>
                         <a href="rosters.php?term=<?= $optionId ?>" <?= $optionId === $semesterId ? 'aria-current="page"' : '' ?>><?= e($option['semester_Name']) ?></a>
@@ -203,8 +374,8 @@
     <?php else: ?>
         <section class="roster-card roster-course-card" aria-labelledby="assigned-courses-title">
             <div class="roster-card-heading">
-                <h3 id="assigned-courses-title"><?= e($semesterName) ?> · <?= $isHistoricalSemester ? 'Historical Courses' : 'Assigned Courses' ?></h3>
-                <?php if ($isHistoricalSemester): ?><p class="roster-muted">Historical grades are read-only.</p><?php endif; ?>
+                <h3 id="assigned-courses-title"><?= e($semesterName) ?> · <?= $isHistoricalSemester ? 'Archived Courses' : 'Assigned Courses' ?></h3>
+                <?php if ($isHistoricalSemester): ?><p class="roster-muted">Archived grades are read-only. Demo Midterm and Final corrections go to Admin Approvals.</p><?php endif; ?>
             </div>
             <nav class="roster-courses" aria-label="Assigned courses">
                 <?php foreach ($sections as $section): ?>
@@ -216,14 +387,26 @@
                     </a>
                 <?php endforeach; ?>
             </nav>
-        </section>
 
-        <section class="roster-stats" aria-label="Selected section statistics">
+    <div class="roster-course-heading">
+        <h3><?= e($selectedSection['course_ID'] ?? '') ?>
+        — <?= e($selectedSection['course_Name'] ?? '') ?></h3>
+        <p class="roster-muted">
+            CRN <?= (int)$crn ?>
+            · Section <?= e((string)($selectedSection['section_No'] ?? '')) ?>
+            · <?= (int)($selectedSection['course_Credits'] ?? 0) ?> Credits
+            · <?= e($rosterFacultyStatus) ?>
+        </p>
+    </div>
+
+    <div class="roster-stats">
             <div class="roster-stat"><span class="roster-stat-label">Total Enrolled</span><strong><?= (int)$totalStudents ?></strong></div>
-            <div class="roster-stat"><span class="roster-stat-label">Average Attendance</span><strong><?= $averageAttendance === null ? 'N/A' : e((string)$averageAttendance) . '%' ?></strong></div>
+
             <div class="roster-stat"><span class="roster-stat-label">Midterm Grades Posted</span><strong><?= (int)$midtermPosted ?> / <?= (int)$totalStudents ?></strong></div>
             <div class="roster-stat"><span class="roster-stat-label">Final Grades Posted</span><strong><?= (int)$gradesPosted ?> / <?= (int)$totalStudents ?></strong></div>
-        </section>
+
+    </div>
+    </section>
 
         <section class="roster-card roster-table-card" aria-labelledby="student-roster-title">
             <div class="roster-table-heading">
@@ -240,32 +423,46 @@
             </div>
 
             <?php if (!$isHistoricalSemester && $roster): ?>
-                <form id="roster-grade-drafts" method="post" action="rosters_actions.php">
-                    <?= csrf_field() ?>
-                    <input type="hidden" name="action" value="save_grade_drafts">
-                    <input type="hidden" name="crn" value="<?= (int)$crn ?>">
-                    <input type="hidden" name="semester_id" value="<?= (int)$semesterId ?>">
-                </form>
-                <div class="roster-grade-actions" aria-label="Section grade publishing">
-                    <p class="roster-grade-window" role="status">
-                        <?= $gradeWindowOpenForAny ? 'Midterm entry follows the semester policy. Final grade entry is limited to the window below.' : 'Grade entry is unavailable for this section at the current time.' ?>
-                    </p>
-                    <p class="roster-grade-window" role="status">Final grading: <?= e((string)($finalGradeWindow[1] ?? 'Window status unavailable.')) ?></p>
-                    <button type="submit" form="roster-grade-drafts" <?= !$gradeWindowOpenForAny ? 'disabled' : '' ?>>Save Drafts</button>
-                    <form method="post" action="rosters_actions.php" onsubmit="return confirm('Publish the saved midterm grades for this section? Published grades become visible to students.');">
-                        <?= csrf_field() ?><input type="hidden" name="action" value="publish_midterm"><input type="hidden" name="crn" value="<?= (int)$crn ?>"><input type="hidden" name="semester_id" value="<?= (int)$semesterId ?>">
-                        <button type="submit" <?= !$midtermPublishAvailable ? 'disabled' : '' ?>>Publish Midterm</button>
-                    </form>
-                    <form method="post" action="rosters_actions.php" onsubmit="return confirm('Publish the saved final grades for this section? Published grades become visible to students.');">
-                        <?= csrf_field() ?><input type="hidden" name="action" value="publish_final"><input type="hidden" name="crn" value="<?= (int)$crn ?>"><input type="hidden" name="semester_id" value="<?= (int)$semesterId ?>">
-                        <button type="submit" class="is-primary" <?= !$finalPublishAvailable ? 'disabled' : '' ?>>Publish Final</button>
-                    </form>
-                </div>
-            <?php elseif ($isHistoricalSemester): ?>
-                <p class="roster-muted">Historical grades are read-only.</p>
-            <?php endif; ?>
 
-            <?php if (!$roster): ?>
+    <form id="roster-grade-drafts"
+          method="post"
+          action="rosters_actions.php"
+          onsubmit="return confirm('Submit final grades for this roster? Submitted grades cannot be changed by faculty.');">
+
+        <?= csrf_field() ?>
+
+        <input type="hidden" name="action"
+               value="submit_final_grades">
+
+        <input type="hidden" name="crn"
+               value="<?= (int)$crn ?>">
+
+        <input type="hidden" name="semester_id"
+               value="<?= (int)$semesterId ?>">
+
+    </form>
+
+    <div class="roster-final-window"
+    style="font-size:18px !important;
+           font-weight:700 !important;
+           font-style:italic !important;
+           color:#173b66 !important;
+           line-height:1.6;">
+        <strong>Final Grade Submission Window:</strong>
+        <?= e((string)($finalGradeWindow[1] ?? 'Not configured')) ?>
+    </div>
+
+<?php elseif ($isHistoricalSemester): ?>
+
+    <p class="roster-muted">
+        <?= !empty($selectedSection['is_demo_access'])
+            ? 'Demo roster · Practice grade-change requests use sample grades.'
+            : 'Historical grades are read-only.' ?>
+    </p>
+
+<?php endif; ?>
+
+<?php if (!$roster): ?>
                 <p class="roster-empty">No students currently enrolled in this section.</p>
             <?php else: ?>
                 <div class="roster-toolbar" role="search" aria-label="Search and filter student roster">
@@ -289,7 +486,7 @@
                             <th scope="col"><button type="button" class="roster-sort-button" data-sort="2">University Email</button></th>
                             <th scope="col"><button type="button" class="roster-sort-button" data-sort="3">Midterm</button></th>
                             <th scope="col"><button type="button" class="roster-sort-button" data-sort="4">Final</button></th>
-                            <th scope="col"><button type="button" class="roster-sort-button" data-sort="5">Overall</button></th>
+                            <th scope="col"><button type="button" class="roster-sort-button" data-sort="5"><?= $isHistoricalSemester ? 'Recorded Grade' : 'Overall' ?></button></th>
                             <th scope="col"><button type="button" class="roster-sort-button" data-sort="6">Attendance %</button></th>
                             <th scope="col"><button type="button" class="roster-sort-button" data-sort="7">Absences</button></th>
                             <th scope="col"><button type="button" class="roster-sort-button" data-sort="8">Status</button></th>
@@ -303,10 +500,10 @@
                             $recorded = (int)$student['record_count'];
                             $pct = $recorded > 0 ? round($present / $recorded * 100, 1) . '%' : 'Not Recorded';
                             $midtermGrade = $isHistoricalSemester
-                                ? null
+                                ? ($student['midterm_Grade'] ?? null)
                                 : (($student['midterm_Grade'] ?? null) !== null ? (string)$student['midterm_Grade'] : ($student['legacy_midterm_Grade'] ?? null));
                             $finalGrade = $isHistoricalSemester
-                                ? ($student['Grade'] ?? null)
+                                ? ($student['final_Grade'] ?? null)
                                 : (($student['final_Grade'] ?? null) !== null ? (string)$student['final_Grade'] : ($student['legacy_Grade'] ?? ($student['protected_history_Grade'] ?? null)));
                             $overallPublished = !$isHistoricalSemester && (int)($student['overall_is_Published'] ?? 0) === 1 && trim((string)($student['overall_Grade'] ?? '')) !== '';
                             $overallGrade = $overallPublished ? (string)$student['overall_Grade'] : null;
@@ -315,40 +512,128 @@
                             $midtermLegacy = !$isHistoricalSemester && ($student['midterm_Grade'] ?? null) === null && $hasProtectedLegacy;
                             $finalLegacy = !$isHistoricalSemester && ($student['final_Grade'] ?? null) === null && $hasProtectedLegacy;
                             $midtermEditable = !$isHistoricalSemester && !empty($window['midterm_allowed']) && (!$hasProtectedLegacy || ($student['midterm_Grade'] ?? null) !== null) && (int)($student['midterm_is_Published'] ?? 0) !== 1;
-                            $finalEditable = !$isHistoricalSemester && !empty($window['final_allowed']) && (!$hasProtectedLegacy || ($student['final_Grade'] ?? null) !== null) && (int)($student['final_is_Published'] ?? 0) !== 1;
+
+$finalEditable = !$isHistoricalSemester
+    && !empty($window['final_allowed'])
+    && (int)($student['midterm_is_Published'] ?? 0) === 1
+    && trim((string)($student['midterm_Grade'] ?? '')) !== ''
+    && !$hasProtectedLegacy
+    && (int)($student['final_is_Published'] ?? 0) !== 1
+    && (int)($student['overall_is_Published'] ?? 0) !== 1;
+
                             $gradeLetters = array_keys(grade_point_scale());
                         ?>
                             <tr class="roster-student-row">
                                 <td><?= $id ?></td>
-                                <td class="student-name"><?= e(trim($student['first_Name'] . ' ' . $student['last_Name'])) ?></td>
+                                <td class="student-name">
+    <a style="color:#174d91;font-weight:600;text-decoration:underline;"
+       href="<?= e(url('faculty/degree-audit.php?student_id=' . $id . '&crn=' . (int)$crn . '&semester_id=' . (int)$semesterId)) ?>">
+        <?= e(trim($student['first_Name'] . ' ' . $student['last_Name'])) ?>
+    </a>
+</td>
                                 <td class="student-email" title="<?= e($student['user_Email'] ?? 'N/A') ?>"><?= e($student['user_Email'] ?? 'N/A') ?></td>
                                 <td>
-                                    <?php if ($isHistoricalSemester): ?>
-                                        <span>—</span>
-                                    <?php else: ?>
-                                            <select form="roster-grade-drafts" name="midterm_grades[<?= $id ?>]" class="roster-grade-select" aria-label="Midterm grade for <?= e(trim($student['first_Name'] . ' ' . $student['last_Name'])) ?>" <?= !$midtermEditable ? 'disabled' : '' ?>>
-                                                <option value="" <?= !$midtermGrade ? 'selected' : '' ?>>Not graded</option>
-                                                <?php foreach ($gradeLetters as $grade): ?><option value="<?= e($grade) ?>" <?= strtoupper((string)$midtermGrade) === $grade ? 'selected' : '' ?>><?= e($grade) ?></option><?php endforeach; ?>
-                                            </select>
-                                            <span class="roster-grade-state <?= (int)($student['midterm_is_Published'] ?? 0) === 1 ? 'is-published' : ($midtermLegacy ? 'is-protected' : '') ?>"><?= $midtermLegacy ? 'Existing record' : ((int)($student['midterm_is_Published'] ?? 0) === 1 ? 'Published' : ($midtermGrade ? 'Draft' : '')) ?></span>
-                                    <?php endif; ?>
+
+<span class="roster-locked-grade">
+    <?= e($midtermGrade ?: '—') ?>
+    <svg class="roster-lock-icon"
+viewBox="0 0 24 24" fill="none"
+stroke="currentColor" stroke-width="2"
+aria-label="Locked" role="img">
+<rect x="5" y="10" width="14" height="11" rx="2"/>
+<path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+</svg>
+</span>
+
                                 </td>
                                 <td>
-                                    <?php if ($isHistoricalSemester || $finalLegacy): ?>
-                                        <span><?= e($finalGrade ?: '—') ?></span><span class="roster-grade-state <?= $finalLegacy ? 'is-protected' : '' ?>"><?= $isHistoricalSemester ? 'Historical' : 'Existing record' ?></span>
-                                    <?php else: ?>
-                                        <select form="roster-grade-drafts" name="final_grades[<?= $id ?>]" class="roster-grade-select" aria-label="Final grade for <?= e(trim($student['first_Name'] . ' ' . $student['last_Name'])) ?>" <?= !$finalEditable ? 'disabled' : '' ?>>
-                                            <option value="" <?= !$finalGrade ? 'selected' : '' ?>>Not graded</option>
-                                            <?php foreach ($gradeLetters as $grade): ?><option value="<?= e($grade) ?>" <?= strtoupper((string)$finalGrade) === $grade ? 'selected' : '' ?>><?= e($grade) ?></option><?php endforeach; ?>
-                                        </select>
-                                        <span class="roster-grade-state <?= (int)($student['final_is_Published'] ?? 0) === 1 ? 'is-published' : '' ?>"><?= (int)($student['final_is_Published'] ?? 0) === 1 ? 'Published' : ($finalGrade ? 'Draft' : '') ?></span>
-                                    <?php endif; ?>
+
+<?php if (!$finalEditable): ?>
+
+    <span class="roster-locked-grade">
+        <?= e($finalGrade ?: '—') ?>
+        <svg class="roster-lock-icon"
+viewBox="0 0 24 24" fill="none"
+stroke="currentColor" stroke-width="2"
+aria-label="Locked" role="img">
+<rect x="5" y="10" width="14" height="11" rx="2"/>
+<path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+</svg>
+    </span>
+
+<?php else: ?>
+
+    <select form="roster-grade-drafts"
+            name="final_grades[<?= $id ?>]"
+            class="roster-grade-select"
+            required
+            aria-label="Final grade for <?= e(trim($student['first_Name'].' '.$student['last_Name'])) ?>">
+
+        <option value="">Select</option>
+
+        <?php foreach ($gradeLetters as $grade): ?>
+
+            <option value="<?= e($grade) ?>"
+                <?= strtoupper((string)$finalGrade) === $grade ? 'selected' : '' ?>>
+
+                <?= e($grade) ?>
+
+            </option>
+
+        <?php endforeach; ?>
+
+    </select>
+
+<?php endif; ?>
+
                                 </td>
-                                <td><span class="roster-grade-overall"><?= e($overallGrade ?? '—') ?></span><span class="roster-grade-state <?= $overallPublished ? 'is-published' : '' ?>"><?= $overallPublished ? 'Official' : 'Awaiting both grades' ?></span></td>
+                                <td><?php if ($isHistoricalSemester): ?>
+                                    <span class="roster-grade-overall"><?= e($student['Grade'] ?? '—') ?></span>
+                                <?php else: ?><span class="roster-grade-overall"><?= e($overallGrade ?? '—') ?></span><span class="roster-grade-state <?= $overallPublished ? 'is-published' : '' ?>"><?= $overallPublished ? 'Official' : 'Awaiting both grades' ?></span><?php endif; ?></td>
                                 <td><?= e($pct) ?></td>
                                 <td data-sort-value="<?= $recorded > 0 ? $absent : '' ?>" title="<?= $recorded > 0 ? 'Recorded absences' : 'Attendance has not been recorded' ?>"><?= $recorded > 0 ? $absent : 'Not Recorded' ?></td>
                                 <td><span class="roster-status"><?= $isHistoricalSemester ? 'Historical record' : 'Enrolled' ?></span></td>
-                                <td><details class="roster-row-details"><summary>Details</summary><div class="roster-row-detail-menu"><a href="<?= e(url('faculty/student-information.php?student_id=' . $id . '&crn=' . (int)$crn . '&semester_id=' . (int)$semesterId)) ?>">Student Information</a><button type="button" class="roster-detail-toggle" aria-expanded="false" aria-controls="detail-<?= $id ?>" onclick="toggleRosterDetail(this,'detail-<?= $id ?>')">Roster Details</button></div></details></td>
+                                <td>
+    <button type="button" class="roster-detail-toggle" onclick="document.getElementById('grade-request-<?= $id ?>').showModal()">Request Grade Change</button>
+    <dialog id="grade-request-<?= $id ?>" class="roster-request-dialog" aria-labelledby="grade-request-heading-<?= $id ?>">
+        <h3 id="grade-request-heading-<?= $id ?>">Request Grade Change · <?= e(trim($student['first_Name'] . ' ' . $student['last_Name'])) ?></h3>
+        <form method="post" action="grade_correction_request.php">
+            <?= csrf_field() ?>
+            <input type="hidden" name="student_id" value="<?= $id ?>">
+            <input type="hidden" name="crn" value="<?= (int)$crn ?>">
+            <input type="hidden" name="semester_id" value="<?= (int)$semesterId ?>">
+            <?php if ($isHistoricalSemester): ?><input type="hidden" name="archived_demo" value="1"><?php endif; ?>
+            <p>Select a proposed grade for Midterm, Final, or both.</p>
+            <?php $availableComponents = 0; ?>
+            <?php foreach (['midterm' => 'Midterm', 'final' => 'Final'] as $stage => $label): ?>
+                <?php
+                $current = trim((string)($student[$stage . '_Grade'] ?? ''));
+                $pending = isset($pendingGradeComponents[$id][$label]) || isset($pendingGradeComponents[$id]['Legacy']);
+                $canRequest = $current !== '' && ($isHistoricalSemester || (
+                    (int)($student[$stage . '_is_Published'] ?? 0) === 1
+                    && !$hasProtectedLegacy && !empty($window['correction_allowed']) && !$pending
+                ));
+                $availableComponents += (int)$canRequest;
+                ?>
+                <label><?= e($label) ?> · <?= $current === '' ? 'No saved grade' : e($current) ?>
+                    <?php if (!$canRequest && $current !== ''): ?> · <?= $pending ? 'Pending' : 'Unavailable for correction' ?><?php endif; ?>
+                    <select name="requested_grades[<?= e($stage) ?>]" <?= $canRequest ? '' : 'disabled' ?>>
+                        <option value="">No change</option>
+                        <?php foreach (array_keys(grade_point_scale()) as $letter): if ((string)$letter === $current) continue; ?>
+                            <option value="<?= e($letter) ?>"><?= e($letter) ?></option>
+                        <?php endforeach; ?>
+                        <?php if (!$isHistoricalSemester): ?><option value="__REMOVE__">Remove grade</option><?php endif; ?>
+                    </select>
+                </label>
+            <?php endforeach; ?>
+            <?php if ($availableComponents): ?>
+                <label>Reason<textarea name="reason" maxlength="500" required></textarea></label>
+                <button type="submit" class="btn">Send to Admin</button>
+            <?php endif; ?>
+            <button type="button" class="btn light" onclick="this.closest('dialog').close()">Close</button>
+        </form>
+    </dialog>
+    <details class="roster-row-details"><summary>Details</summary><div class="roster-row-detail-menu"><a href="<?= e(url('faculty/student-information.php?student_id=' . $id . '&crn=' . (int)$crn . '&semester_id=' . (int)$semesterId)) ?>">Student Information</a><button type="button" class="roster-detail-toggle" aria-expanded="false" aria-controls="detail-<?= $id ?>" onclick="toggleRosterDetail(this,'detail-<?= $id ?>')">Roster Details</button></div></details></td>
                             </tr>
                             <tr id="detail-<?= $id ?>" class="roster-detail-row" hidden>
                                 <td colspan="10">
@@ -362,12 +647,36 @@
                                             <div><span>Course</span><strong><?= e($selectedSection['course_ID'] ?? '') ?></strong></div>
                                             <section class="grade-manager-panel" data-student-id="<?= $id ?>" aria-label="Grade details for student <?= $id ?>">
                                                 <h4><?= $isHistoricalSemester ? 'Grade History' : 'Grade Management' ?></h4>
-                                                <p class="roster-muted">Current grades for this student:</p>
-                                                <div class="grade-manager-current"><div>Midterm: <strong><?= e($midtermGrade ?: 'Not Graded') ?></strong></div><div>Final: <strong><?= e($finalGrade ?: 'Not Graded') ?></strong></div><div>Official Overall: <strong><?= e($overallGrade ?: 'Not published') ?></strong></div></div>
+
+                                                <div class="grade-manager-current"><div>Midterm: <strong><?= e($midtermGrade ?: 'Not Graded') ?></strong></div><div>Final: <strong><?= e($finalGrade ?: 'Not Graded') ?></strong></div><div><?= $isHistoricalSemester ? 'Recorded Grade' : 'Official Overall' ?>: <strong><?= e($isHistoricalSemester ? ($student['Grade'] ?? '—') : ($overallGrade ?: 'Not published')) ?></strong></div></div>
                                                 <?php if ($isHistoricalSemester): ?>
-                                                    <p class="roster-muted">Historical grades are read-only.</p>
+                                                    <p class="roster-muted"><?= isset($student['midterm_Grade']) ? 'Midterm and Final are demo grades.' : 'Historical grades are read-only.' ?></p>
+                                                    <?php foreach (['midterm' => $midtermGrade, 'final' => ($student['final_Grade'] ?? null)] as $stage => $demoGrade): ?>
+                                                        <?php if ($demoGrade === null) continue; ?>
+                                                        <details class="roster-correction-request">
+                                                            <summary>Request <?= e(ucfirst($stage)) ?> Grade Change</summary>
+                                                            <form method="post" action="grade_correction_request.php">
+                                                                <?= csrf_field() ?>
+                                                                <input type="hidden" name="archived_demo" value="1">
+                                                                <input type="hidden" name="student_id" value="<?= $id ?>">
+                                                                <input type="hidden" name="crn" value="<?= (int)$crn ?>">
+                                                                <input type="hidden" name="semester_id" value="<?= (int)$semesterId ?>">
+                                                                <input type="hidden" name="grade_stage" value="<?= e($stage) ?>">
+                                                                <label>Current <?= e(ucfirst($stage)) ?>: <?= e($demoGrade) ?> · Proposed grade
+                                                                    <select name="requested_grade" required>
+                                                                        <option value="">Select grade</option>
+                                                                        <?php foreach (array_diff(array_keys(grade_point_scale()), [$demoGrade]) as $letter): ?>
+                                                                            <option value="<?= e($letter) ?>"><?= e($letter) ?></option>
+                                                                        <?php endforeach; ?>
+                                                                    </select>
+                                                                </label>
+                                                                <label>Reason <textarea name="reason" maxlength="500" required></textarea></label>
+                                                                <button type="submit">Send to Admin</button>
+                                                            </form>
+                                                        </details>
+                                                    <?php endforeach; ?>
                                                 <?php else: ?>
-                                                    <p class="roster-muted">Save drafts and publish Midterm and Final separately. Overall is read-only.</p>
+                                                    <p class="roster-muted">Submitted grades are locked. Corrections require Admin approval.</p>
                                                     <?php $latestRequest = $gradeRequestsByStudent[$id] ?? null; ?>
                                                     <?php if ($latestRequest): ?>
                                                         <?php $requestStatusClass = strtolower((string)$latestRequest['status']); ?>
@@ -384,21 +693,32 @@
                                                         ['stage'=>'midterm','label'=>'Midterm','grade'=>$student['midterm_Grade']??null,'published'=>(int)($student['midterm_is_Published']??0)],
                                                         ['stage'=>'final','label'=>'Final','grade'=>$student['final_Grade']??null,'published'=>(int)($student['final_is_Published']??0)],
                                                     ];
-                                                    $hasPendingCorrection = ($latestRequest['status'] ?? '') === 'Pending';
                                                     $hasProtectedCorrectionHistory = $hasProtectedLegacy;
                                                     ?>
-                                                    <?php if (!$hasProtectedCorrectionHistory && !$hasPendingCorrection && (($student['midterm_is_Published'] ?? 0) == 1 || ($student['final_is_Published'] ?? 0) == 1) && empty($window['correction_allowed'])): ?><p class="roster-muted">Grade correction requests are closed: <?= e((string)($window['correction_message'] ?? 'The deadline is unavailable.')) ?></p><?php endif; ?>
-                                                    <?php if (!$hasPendingCorrection && !$hasProtectedCorrectionHistory): ?>
-                                                        <?php foreach ($requestComponents as $requestComponent):
-                                                            $componentGrade = trim((string)($requestComponent['grade'] ?? ''));
-                                                            $componentExists = ($requestComponent['grade'] ?? null) !== null;
-                                                            $requestAllowed = $componentExists && $componentGrade !== '' && $requestComponent['published'] === 1 && !empty($window['correction_allowed']);
-                                                            if (!$requestAllowed) continue;
-                                                            $requestFormID = 'correction-request-' . $id . '-' . $requestComponent['stage'];
-                                                        ?>
-                                                            <details class="roster-correction-request">
-                                                                <summary>Request <?= e(strtolower($requestComponent['label'])) ?> grade change</summary>
-                                                                <form id="<?= e($requestFormID) ?>" method="post" action="grade_correction_request.php" onsubmit="return confirm('Send this request to Admin? The grade will not change until an administrator approves it.');">
+                                                    <?php foreach ($requestComponents as $requestComponent):
+                                                        $componentGrade = trim((string) ($requestComponent['grade'] ?? ''));
+                                                        $unavailableReason = match (true) {
+                                                            $hasProtectedCorrectionHistory => 'This grade is linked to a protected academic record.',
+                                                            isset($pendingGradeComponents[$id][$requestComponent['label']]) || isset($pendingGradeComponents[$id]['Legacy']) => 'A correction request is already pending for this grade.',
+                                                            $componentGrade === '' || $requestComponent['published'] !== 1 => 'Available after this grade is published.',
+                                                            empty($window['correction_allowed']) => (string) ($window['correction_message'] ?? 'The correction window is closed.'),
+                                                            default => '',
+                                                        };
+                                                        $requestFormID = 'correction-request-' . $id . '-' . $requestComponent['stage'];
+                                                    ?>
+                                                        <div class="roster-correction-request">
+                                                            <button type="button"
+                                                                <?php if ($unavailableReason !== ''): ?>
+                                                                    disabled aria-describedby="<?= e($requestFormID) ?>-status"
+                                                                <?php else: ?>
+                                                                    aria-expanded="false" aria-controls="<?= e($requestFormID) ?>"
+                                                                    onclick="const form = document.getElementById(this.getAttribute('aria-controls')); form.hidden = !form.hidden; this.setAttribute('aria-expanded', String(!form.hidden)); if (!form.hidden) form.querySelector('select').focus();"
+                                                                <?php endif; ?>
+                                                            >Request <?= e($requestComponent['label']) ?> Grade Change</button>
+                                                            <?php if ($unavailableReason !== ''): ?>
+                                                                <p class="roster-muted" id="<?= e($requestFormID) ?>-status"><?= e($unavailableReason) ?></p>
+                                                            <?php else: ?>
+                                                                <form hidden id="<?= e($requestFormID) ?>" method="post" action="grade_correction_request.php" onsubmit="return confirm('Send this request to Admin? The grade will not change until an administrator approves it.');">
                                                                     <?= csrf_field() ?>
                                                                     <input type="hidden" name="student_id" value="<?= $id ?>">
                                                                     <input type="hidden" name="crn" value="<?= (int)$crn ?>">
@@ -416,12 +736,10 @@
                                                                     </label>
                                                                     <button type="submit">Send to Admin</button>
                                                                 </form>
-                                                            </details>
+                                                                <?php endif; ?>
+                                                            </div>
                                                         <?php endforeach; ?>
-                                                    <?php elseif ($hasProtectedCorrectionHistory): ?>
-                                                        <p class="roster-muted">Grade correction requests are unavailable because a protected legacy grade or academic-history record is linked to this enrollment.</p>
                                                     <?php endif; ?>
-                                                <?php endif; ?>
                                             </section>
                                         </div>
                                         <strong>Attendance History</strong>
@@ -441,6 +759,26 @@
                         <?php endforeach; ?>
                         </tbody>
                     </table>
+
+<div class="roster-submit-bar">
+    <span id="finalGradeProgress" class="roster-muted">
+        Submitted grades are locked.
+    </span>
+
+    <?php if (!$isHistoricalSemester): ?>
+
+        <button type="submit"
+                form="roster-grade-drafts"
+                id="submitFinalGrades"
+                class="roster-submit-final"
+                disabled>
+            Submit Final Grades
+        </button>
+
+    <?php endif; ?>
+</div>
+
+
                 </div>
             <?php endif; ?>
         </section>
@@ -556,4 +894,39 @@ function toggleRosterDetail(button, id) {
     detail.hidden = expanded;
     detail.style.display = expanded ? 'none' : '';
 }
+</script>
+
+<script>
+(function () {
+    const button = document.getElementById('submitFinalGrades');
+    const progress = document.getElementById('finalGradeProgress');
+
+    if (!button) return;
+
+    const fields = Array.from(document.querySelectorAll(
+        '#rosterTable select[name^="final_grades["]'
+    ));
+
+    function update() {
+        const entered = fields.filter(field =>
+            field.value !== ''
+        ).length;
+
+        button.disabled = fields.length === 0 ||
+                          entered !== fields.length;
+
+        if (progress) {
+            progress.textContent = fields.length
+                ? entered + ' of ' + fields.length +
+                  ' remaining final grades selected'
+                : 'Final grade entry is locked.';
+        }
+    }
+
+    fields.forEach(field =>
+        field.addEventListener('change', update)
+    );
+
+    update();
+})();
 </script>

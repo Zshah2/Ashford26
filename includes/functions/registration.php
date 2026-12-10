@@ -27,6 +27,7 @@ function registration_section(PDO $pdo, int $crn): ?array
 			Course_Section.*,
 			Course.course_Credits,
 			Course.course_Type,
+			Course.course_level,
 			Course.course_ID
 		FROM Course_Section
 		JOIN Course

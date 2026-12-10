@@ -146,7 +146,7 @@ function faculty_can_teach_section(
 
     $faculty = one(
         $pdo,
-        'SELECT faculty_ID FROM Faculty WHERE faculty_ID = ?',
+        'SELECT faculty_ID, faculty_Type FROM Faculty WHERE faculty_ID = ?',
         [$facultyID]
     );
 
@@ -154,7 +154,28 @@ function faculty_can_teach_section(
         return [false, 'Faculty record not found.'];
     }
 
-	if ($courseID !== '' && !faculty_teaches_department($pdo, $facultyID, $courseID)) {
+    $section = $courseID !== ''
+        ? one($pdo, 'SELECT course_Type FROM Course WHERE course_ID = ?', [$courseID])
+        : null;
+    if ($courseID !== '' && !$section) {
+        return [false, 'Course was not found.'];
+    }
+    $semester = one($pdo, 'SELECT semester_Name FROM Semester WHERE semester_ID = ?', [$semesterID]);
+    if (!$semester) {
+        return [false, 'Semester was not found.'];
+    }
+    if ($section) {
+        $teachingLevel = faculty_operational_teaching_level($pdo, $facultyID, (int) $semesterID);
+        if ($teachingLevel === null && $semester['semester_Name'] === 'Fall 2026') {
+            return [false, 'No approved Fall 2026 teaching level is recorded for this faculty member.'];
+        }
+        if ($teachingLevel !== null
+            && !in_array($teachingLevel, [(string) $section['course_Type'], 'Both'], true)) {
+            return [false, 'Faculty may only be assigned to their approved teaching level.'];
+        }
+    }
+
+	if ($courseID !== '' && !faculty_teaches_department($pdo, $facultyID, $courseID, (int) $semesterID)) {
 		return [false, 'Faculty may only be assigned to sections in their departments.'];
 	}
 	[$available, $availabilityMessage] = faculty_availability_allows_slots(
@@ -171,8 +192,13 @@ function faculty_can_teach_section(
     $projected = faculty_projected_teaching_workload(
         $pdo, $facultyID, $semesterID, $courseID, $ignoreCRN
     );
+	$sectionCap = $faculty['faculty_Type'] === 'Full-Time' ? 2 : 1;
+	if ($projected['sections'] > $sectionCap) {
+		$typeLabel = $faculty['faculty_Type'] === 'Full-Time' ? 'Full-time' : 'Part-time';
+		return [false, "{$typeLabel} faculty may teach at most {$sectionCap} sections per semester."];
+	}
 	if ($projected['credits'] === null) {
-		return [false, 'Faculty teaching workload cannot be verified because a section has missing course credits.'];
+		return [false, 'Faculty workload cannot be verified because an assigned or proposed course is missing credit data. Resolve the course record before assignment.'];
 	}
     $loadClass = $projected['credits'] >= 12 ? 'Full-Time workload' : 'Part-Time workload';
 	return [true, "OK; projected semester workload is {$projected['credits']} credits ({$loadClass}). {$availabilityMessage}"];
@@ -182,7 +208,7 @@ function faculty_can_teach_section(
  * Calculate distinct active section credits for this faculty member and term,
  * optionally replacing an existing CRN with the proposed course.
  *
- * @return array{credits:int, sections:int, status:string}
+ * @return array{credits:?int, sections:int, status:string}
  */
 function faculty_projected_teaching_workload(
     PDO $pdo,
@@ -191,7 +217,8 @@ function faculty_projected_teaching_workload(
     string $courseID,
     ?int $ignoreCRN = null
 ): array {
-    $sql = "SELECT COALESCE(SUM(active.course_Credits), 0) AS credits,
+	$sql = "SELECT CASE WHEN SUM(active.course_Credits IS NULL) > 0 THEN NULL
+	                       ELSE COALESCE(SUM(active.course_Credits), 0) END AS credits,
                    COUNT(*) AS sections
             FROM (
                 SELECT cs.CRN, MAX(c.course_Credits) AS course_Credits
@@ -208,24 +235,55 @@ function faculty_projected_teaching_workload(
     $sql .= ' GROUP BY cs.CRN) active';
 
     $current = one($pdo, $sql, $params) ?? ['credits' => 0, 'sections' => 0];
-    $proposedCredits = 0;
+	$proposedCredits = 0;
+	$missingCredits = false;
     if ($courseID !== '') {
         $course = one($pdo, 'SELECT course_Credits FROM Course WHERE course_ID = ?', [$courseID]);
-        if ($course !== null) {
+		if ($course === null || $course['course_Credits'] === null) {
+			$missingCredits = true;
+		} else {
             $proposedCredits = max(0, (int) $course['course_Credits']);
         }
     }
 
-    $credits = (int) $current['credits'] + $proposedCredits;
+	$credits = ($missingCredits || $current['credits'] === null)
+		? null
+		: (int) $current['credits'] + $proposedCredits;
     return [
         'credits' => $credits,
         'sections' => (int) $current['sections'] + ($courseID !== '' ? 1 : 0),
-        'status' => $credits >= 12 ? 'Full-Time (FT)' : 'Part-Time (PT)',
+		'status' => $credits === null ? 'Unverified (Missing Course Credits)' : ($credits >= 12 ? 'Full-Time (FT)' : 'Part-Time (PT)'),
     ];
 }
 
+/** Return approved term-scoped departments, or null when none are configured. */
+function faculty_operational_department_ids(PDO $pdo, int $facultyID, int $semesterID): ?array
+{
+	$rows = all_rows(
+		$pdo,
+		"SELECT dept_ID FROM Faculty_Operational_Affiliation
+		 WHERE faculty_ID = ? AND semester_ID = ? AND is_Active = 1
+		 ORDER BY CASE affiliation_Role WHEN 'Primary' THEN 1 WHEN 'Secondary' THEN 2 ELSE 3 END, dept_ID",
+		[$facultyID, $semesterID]
+	);
+	if (!$rows) return null;
+	return array_values(array_unique(array_map(static fn(array $row): int => (int) $row['dept_ID'], $rows)));
+}
+
+/** Return the approved term-scoped teaching level, if one is recorded. */
+function faculty_operational_teaching_level(PDO $pdo, int $facultyID, int $semesterID): ?string
+{
+	$row = one(
+		$pdo,
+		'SELECT teaching_Level FROM Faculty_Operational_Teaching_Level
+		 WHERE faculty_ID = ? AND semester_ID = ? AND is_Active = 1',
+		[$facultyID, $semesterID]
+	);
+	return $row ? (string) $row['teaching_Level'] : null;
+}
+
 // Is this faculty member assigned to a department that owns the course?
-function faculty_teaches_department(PDO $pdo, int $facultyID, string $courseID): bool
+function faculty_teaches_department(PDO $pdo, int $facultyID, string $courseID, ?int $semesterID = null): bool
 {
 	$deptOfCourse = one(
 		$pdo,
@@ -237,12 +295,13 @@ function faculty_teaches_department(PDO $pdo, int $facultyID, string $courseID):
 		return false;
 	}
 
-	$membership = one(
-		$pdo,
-		'SELECT 1 FROM Faculty_Department
-		WHERE faculty_ID = ? AND dept_ID = ?',
-		[$facultyID, (int) $deptOfCourse['dept_ID']]
-	);
+	if ($semesterID !== null) {
+		$operational = faculty_operational_department_ids($pdo, $facultyID, $semesterID);
+		if ($operational !== null) return in_array((int) $deptOfCourse['dept_ID'], $operational, true);
+		$semester = one($pdo, 'SELECT semester_Name FROM Semester WHERE semester_ID = ?', [$semesterID]);
+		if (($semester['semester_Name'] ?? null) === 'Fall 2026') return false;
+	}
+	$membership = one($pdo, 'SELECT 1 FROM Faculty_Department WHERE faculty_ID = ? AND dept_ID = ?', [$facultyID, (int) $deptOfCourse['dept_ID']]);
 
 	return $membership !== null;
 }
@@ -352,9 +411,9 @@ function faculty_rule_violations(PDO $pdo): array
 	$faculty = all_rows(
 		$pdo,
 		"SELECT f.faculty_ID, f.faculty_Type,
-			CONCAT(u.first_Name, ' ', u.last_Name) AS faculty_Name
+			COALESCE(NULLIF(TRIM(CONCAT_WS(' ', u.first_Name, u.last_Name)), ''), CONCAT('Faculty ', f.faculty_ID)) AS faculty_Name
 		FROM Faculty f
-		JOIN User u ON u.user_ID = f.faculty_ID
+		LEFT JOIN User u ON u.user_ID = f.faculty_ID
 		ORDER BY f.faculty_ID"
 	);
 
@@ -363,6 +422,16 @@ function faculty_rule_violations(PDO $pdo): array
 		$facultyID = (int) $member['faculty_ID'];
 		$name = (string) $member['faculty_Name'];
 		$isFullTime = $member['faculty_Type'] === 'Full-Time';
+		$sectionCap = $isFullTime ? 2 : 1;
+		foreach (all_rows(
+			$pdo,
+			'SELECT semester_ID, COUNT(DISTINCT CRN) AS section_count
+			 FROM Course_Section WHERE faculty_ID=? AND is_Cancelled=0
+			 GROUP BY semester_ID HAVING COUNT(DISTINCT CRN)>? ORDER BY semester_ID',
+			[$facultyID, $sectionCap]
+		) as $overload) {
+			$violations[] = "{$name} (ID {$facultyID}) teaches {$overload['section_count']} active sections in semester {$overload['semester_ID']}; the cap is {$sectionCap}.";
+		}
 
 		// Workload is calculated by the shared semester helper and is not a
 		// section-count violation here.
@@ -407,8 +476,8 @@ function faculty_rule_violations(PDO $pdo): array
 			[$facultyID]
 		)['total'] ?? 0);
 
-		if ($isFullTime && $deptCount > 3) {
-			$violations[] = "{$name} (ID {$facultyID}) belongs to {$deptCount} departments; full-time faculty may belong to at most three.";
+		if ($isFullTime && ($deptCount < 1 || $deptCount > 3)) {
+			$violations[] = "{$name} (ID {$facultyID}) belongs to {$deptCount} departments; full-time faculty must belong to one to three.";
 		}
 
 		if (!$isFullTime && $deptCount !== 1) {
@@ -466,6 +535,7 @@ function faculty_rule_summary(array $violations): array
 	$labels = [
 		'overlapping' => 'Faculty teaching overlapping sections in one semester',
 		'at most three' => 'Full-time faculty in more than three departments',
+		'one to three' => 'Full-time faculty outside one to three departments',
 		'only one department' => 'Part-time faculty in other than one department',
 		'may not have advisees' => 'Part-time faculty holding advisees',
 		'at most 15' => 'Full-time faculty holding more than 15 advisees',

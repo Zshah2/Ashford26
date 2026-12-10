@@ -126,7 +126,7 @@ if ($start === null || $end === null || $end - $start < 100) {
 	if (!$faculty) {
 		$errors[] = 'Choose an active instructor.';
 	} elseif ($course) {
-		if (!faculty_teaches_department($pdo, $facultyID, $courseID)) {
+		if (!faculty_teaches_department($pdo, $facultyID, $courseID, $semesterID)) {
 			$errors[] = 'Faculty may only be assigned to sections in their departments.';
 		}
 		[$canTeach, $teachMessage] = faculty_can_teach_section($pdo, $facultyID, $slotID, $ignoreCRN, $semesterID, $courseID, $slotID2);

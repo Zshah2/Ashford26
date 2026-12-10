@@ -24,7 +24,7 @@ if (!faculty_can_view_student_information($pdo, $facultyID, $studentID, $crn, $s
 	exit;
 }
 
-$student = one($pdo, "SELECT u.user_ID,u.first_Name,u.middle_Name,u.last_Name,st.student_Type,st.student_Year,st.major_ID,gs.Program AS graduate_Program,gs.dept_ID AS graduate_dept_ID,d.dept_Name AS undergraduate_dept_Name,gd.dept_Name AS graduate_dept_Name,adv.date_Of_Appnt,CONCAT_WS(' ',au.first_Name,au.last_Name) AS advisor_Name,af.faculty_Type AS advisor_employment,ad.dept_Name AS advisor_department FROM Student st JOIN User u ON u.user_ID=st.student_ID LEFT JOIN Graduate_Student gs ON gs.student_ID=st.student_ID LEFT JOIN Major m ON m.major_ID=st.major_ID LEFT JOIN Department d ON d.dept_ID=m.dept_ID LEFT JOIN Department gd ON gd.dept_ID=gs.dept_ID LEFT JOIN Advisor adv ON adv.student_ID=st.student_ID LEFT JOIN User au ON au.user_ID=adv.faculty_ID LEFT JOIN Faculty af ON af.faculty_ID=adv.faculty_ID LEFT JOIN Faculty_Department afd ON afd.faculty_ID=adv.faculty_ID AND afd.dept_ID=COALESCE(gs.dept_ID,m.dept_ID) LEFT JOIN Department ad ON ad.dept_ID=afd.dept_ID WHERE st.student_ID=? AND (adv.faculty_ID=? OR EXISTS (SELECT 1 FROM Enrollment e JOIN Course_Section cs ON cs.CRN=e.CRN AND cs.semester_ID=e.semester_ID WHERE e.student_ID=st.student_ID AND e.CRN=? AND e.semester_ID=? AND cs.faculty_ID=?) OR EXISTS (SELECT 1 FROM Student_History sh JOIN Faculty_History fh ON fh.CRN=sh.CRN AND fh.semester_ID=sh.semester_ID AND fh.course_ID=sh.course_ID WHERE sh.student_ID=st.student_ID AND sh.CRN=? AND sh.semester_ID=? AND fh.faculty_ID=?)) LIMIT 1", [$studentID,$facultyID,$crn??0,$semesterID??0,$facultyID,$crn??0,$semesterID??0,$facultyID]);
+$student = one($pdo, "SELECT u.user_ID,u.first_Name,u.middle_Name,u.last_Name,st.student_Type,st.student_Year,st.major_ID,gs.Program AS graduate_Program,gs.dept_ID AS graduate_dept_ID,d.dept_Name AS undergraduate_dept_Name,gd.dept_Name AS graduate_dept_Name,adv.date_Of_Appnt,CONCAT_WS(' ',au.first_Name,au.last_Name) AS advisor_Name,af.faculty_Type AS advisor_employment,ad.dept_Name AS advisor_department FROM Student st JOIN User u ON u.user_ID=st.student_ID LEFT JOIN Graduate_Student gs ON gs.student_ID=st.student_ID LEFT JOIN Major m ON m.major_ID=st.major_ID LEFT JOIN Department d ON d.dept_ID=m.dept_ID LEFT JOIN Department gd ON gd.dept_ID=gs.dept_ID LEFT JOIN Advisor adv ON adv.student_ID=st.student_ID LEFT JOIN User au ON au.user_ID=adv.faculty_ID LEFT JOIN Faculty af ON af.faculty_ID=adv.faculty_ID LEFT JOIN Faculty_Department afd ON afd.faculty_ID=adv.faculty_ID AND afd.dept_ID=COALESCE(gs.dept_ID,m.dept_ID) LEFT JOIN Department ad ON ad.dept_ID=afd.dept_ID WHERE st.student_ID=? AND (adv.faculty_ID=? OR EXISTS (SELECT 1 FROM Enrollment e JOIN Course_Section cs ON cs.CRN=e.CRN AND cs.semester_ID=e.semester_ID WHERE e.student_ID=st.student_ID AND e.CRN=? AND e.semester_ID=? AND cs.faculty_ID=?) OR EXISTS (SELECT 1 FROM Student_History sh JOIN Faculty_Roster_History fh ON fh.CRN=sh.CRN AND fh.semester_ID=sh.semester_ID AND fh.course_ID=sh.course_ID WHERE sh.student_ID=st.student_ID AND sh.CRN=? AND sh.semester_ID=? AND fh.faculty_ID=? AND (fh.is_demo_access=0 OR EXISTS (SELECT 1 FROM Archived_Demo_Grade dg WHERE dg.student_ID=sh.student_ID AND dg.CRN=sh.CRN AND dg.semester_ID=sh.semester_ID)))) LIMIT 1", [$studentID,$facultyID,$crn??0,$semesterID??0,$facultyID,$crn??0,$semesterID??0,$facultyID]);
 if (!$student) {
 	http_response_code(404);
 	page_start('Student Information', 'Faculty', 'rosters.php');
@@ -34,7 +34,14 @@ if (!$student) {
 }
 
 $program = resolve_student_academic_program($pdo, $studentID);
+require_once __DIR__ . '/../student/degree_requirement_progress.php';
+$facultyStudentProgress = student_degree_requirement_progress($pdo, $studentID);
 $history = student_official_grade_records($pdo, $studentID);
+usort($history, static function (array $left, array $right): int {
+    return strcmp($left['semester_Start'], $right['semester_Start'])
+        ?: ((int)$left['semester_ID'] <=> (int)$right['semester_ID'])
+        ?: compare_academic_course_order($left, $right);
+});
 $gpaSummary = student_gpa_summary($pdo, $studentID); $gpa = $gpaSummary['gpa']; $gpaIsInitial = $gpaSummary['is_initial'];
 $earnedCredits = student_earned_credits_from_records($history);
 $creditLimit = student_credit_limit($pdo, $studentID);
@@ -42,39 +49,40 @@ $semesters = all_rows($pdo, "SELECT semester_ID,semester_Name FROM Semester WHER
 $schedules = [];
 foreach ($semesters as $term) {
 	$sid = (int) $term['semester_ID'];
-	$rows = all_rows($pdo, "SELECT e.CRN,c.course_ID,c.course_Name,c.course_Credits,sem.semester_Name,CONCAT_WS(' ',fu.first_Name,fu.last_Name) AS instructor_Name,COALESCE((SELECT GROUP_CONCAT(DISTINCT day.day_Of_Week ORDER BY day.day_ID SEPARATOR ', ') FROM Time_Slot_Day tsd JOIN Day day ON day.day_ID=tsd.day_ID WHERE tsd.time_Slot_ID=cs.time_Slot_ID OR tsd.time_Slot_ID=cs.time_Slot_ID_2),'TBA') AS meeting_days,CONCAT_WS(' / ',(SELECT CONCAT(TIME_FORMAT(MIN(p.start_Time),'%h:%i %p'),'–',TIME_FORMAT(MAX(p.end_Time),'%h:%i %p')) FROM Time_Slot_Period tsp JOIN Period p ON p.period_ID=tsp.period_ID WHERE tsp.time_Slot_ID=cs.time_Slot_ID),(SELECT CONCAT(TIME_FORMAT(MIN(p.start_Time),'%h:%i %p'),'–',TIME_FORMAT(MAX(p.end_Time),'%h:%i %p')) FROM Time_Slot_Period tsp JOIN Period p ON p.period_ID=tsp.period_ID WHERE tsp.time_Slot_ID=cs.time_Slot_ID_2)) AS meeting_time FROM Enrollment e JOIN Course_Section cs ON cs.CRN=e.CRN AND cs.semester_ID=e.semester_ID AND cs.is_Cancelled=0 JOIN Course c ON c.course_ID=cs.course_ID JOIN Semester sem ON sem.semester_ID=e.semester_ID LEFT JOIN Faculty f ON f.faculty_ID=cs.faculty_ID LEFT JOIN User fu ON fu.user_ID=f.faculty_ID WHERE e.student_ID=? AND e.semester_ID=? ORDER BY c.course_ID,e.CRN", [$studentID,$sid]);
+	$rows = all_rows($pdo, "SELECT e.CRN,e.semester_ID,c.course_ID,c.course_Name,c.course_Credits,sem.semester_Name,sem.semester_Start,CONCAT_WS(' ',fu.first_Name,fu.last_Name) AS instructor_Name,COALESCE((SELECT GROUP_CONCAT(DISTINCT day.day_Of_Week ORDER BY day.day_ID SEPARATOR ', ') FROM Time_Slot_Day tsd JOIN Day day ON day.day_ID=tsd.day_ID WHERE tsd.time_Slot_ID=cs.time_Slot_ID OR tsd.time_Slot_ID=cs.time_Slot_ID_2),'TBA') AS meeting_days,CONCAT_WS(' / ',(SELECT CONCAT(TIME_FORMAT(MIN(p.start_Time),'%h:%i %p'),'–',TIME_FORMAT(MAX(p.end_Time),'%h:%i %p')) FROM Time_Slot_Period tsp JOIN Period p ON p.period_ID=tsp.period_ID WHERE tsp.time_Slot_ID=cs.time_Slot_ID),(SELECT CONCAT(TIME_FORMAT(MIN(p.start_Time),'%h:%i %p'),'–',TIME_FORMAT(MAX(p.end_Time),'%h:%i %p')) FROM Time_Slot_Period tsp JOIN Period p ON p.period_ID=tsp.period_ID WHERE tsp.time_Slot_ID=cs.time_Slot_ID_2)) AS meeting_time FROM Enrollment e JOIN Course_Section cs ON cs.CRN=e.CRN AND cs.semester_ID=e.semester_ID AND cs.is_Cancelled=0 JOIN Course c ON c.course_ID=cs.course_ID JOIN Semester sem ON sem.semester_ID=e.semester_ID LEFT JOIN Faculty f ON f.faculty_ID=cs.faculty_ID LEFT JOIN User fu ON fu.user_ID=f.faculty_ID WHERE e.student_ID=? AND e.semester_ID=? ORDER BY c.course_ID,e.CRN", [$studentID,$sid]);
 	if ($rows) $schedules[$term['semester_Name']] = $rows;
 }
+// Display pending registrations alongside official history without changing earned credits or GPA.
+$transcriptRows = $history;
+$officialTranscriptCRNs = [];
+foreach ($history as $record) {
+    if (!empty($record['CRN'])) {
+        $officialTranscriptCRNs[(int) $record['semester_ID']][(int) $record['CRN']] = true;
+    }
+}
+foreach ($schedules as $termName => $rows) {
+    foreach ($rows as $record) {
+        if (isset($officialTranscriptCRNs[(int) $record['semester_ID']][(int) $record['CRN']])) continue;
+        $record['Grade'] = $termName === 'Fall 2026' ? 'In Progress' : 'Registered';
+        $transcriptRows[] = $record;
+    }
+}
+usort($transcriptRows, static fn(array $a, array $b): int =>
+    strcmp((string) $b['semester_Start'], (string) $a['semester_Start'])
+    ?: compare_academic_course_order($a, $b)
+);
 $studentAuditSemesters = student_portal_semesters($pdo);
 $studentAuditSemesterID = student_portal_selected_semester_id($studentAuditSemesters, null);
 $studentAuditSemesterName = '';
 foreach ($studentAuditSemesters as $term) if ((int)$term['semester_ID'] === (int)$studentAuditSemesterID) $studentAuditSemesterName = (string)$term['semester_Name'];
-$studentAuditProfile = $student;
-$studentAuditFullName = trim($student['first_Name'].' '.($student['middle_Name']??'').' '.$student['last_Name']);
-$studentAcademicProgram = $program;
-$studentAuditAdvisor = one($pdo, 'SELECT CONCAT_WS(\' \',u.first_Name,u.last_Name) AS advisor_Name FROM Advisor a JOIN User u ON u.user_ID=a.faculty_ID WHERE a.student_ID=? ORDER BY a.date_Of_Appnt DESC LIMIT 1', [$studentID]);
-$studentAuditAdvisorName = trim((string)($studentAuditAdvisor['advisor_Name']??'')) ?: 'Not assigned';
-$studentAuditSemesterStatus = $studentAuditSemesterID !== null ? student_semester_enrollment_status($pdo,$studentID,(int)$studentAuditSemesterID) : null;
-$studentAuditRegisteredCourses = $studentAuditSemesterID !== null ? student_semester_registered_courses($pdo,$studentID,(int)$studentAuditSemesterID) : [];
-$studentAuditCurrentCourseStatuses = [];
-$studentAuditCurrentCourseStatusByCourse = [];
-$currentRows = $studentAuditSemesterID !== null ? all_rows($pdo, 'SELECT e.CRN,c.course_ID,sem.semester_Name,og.overall_Grade AS official_Grade FROM Enrollment e JOIN Course_Section cs ON cs.CRN=e.CRN AND cs.semester_ID=e.semester_ID AND cs.is_Cancelled=0 JOIN Course c ON c.course_ID=cs.course_ID JOIN Semester sem ON sem.semester_ID=e.semester_ID LEFT JOIN Overall_Grade og ON og.student_ID=e.student_ID AND og.CRN=e.CRN AND og.is_Published=1 WHERE e.student_ID=? AND e.semester_ID=?', [$studentID,(int)$studentAuditSemesterID]) : [];
-$currentByCRN=[]; foreach($currentRows as $row)$currentByCRN[(int)$row['CRN']]=$row;
-foreach($studentAuditRegisteredCourses as $registered){$row=$currentByCRN[(int)$registered['CRN']]??null;if(!$row)continue;$grade=$row['official_Grade']?:null;$status=student_course_status($grade,(string)$row['semester_Name'],!$grade);$registered['Grade']=$grade;$registered['status']=$status;$studentAuditCurrentCourseStatuses[]=$registered;$studentAuditCurrentCourseStatusByCourse[(string)$row['course_ID']][]=['status'=>$status,'grade'=>(string)($grade??''),'term'=>(string)$row['semester_Name']];}
-$studentAuditHistory = student_official_grade_records($pdo,$studentID);
-$studentAuditBestGrades=[];$studentAuditLatestOutcomes=[];$studentAuditInProgressCourseIDs=[];$studentAuditGpaPoints=0.0;$studentAuditGpaCredits=0;
-foreach($studentAuditHistory as $row){$courseID=(string)$row['course_ID'];$grade=(string)($row['Grade']??'');$points=grade_points($grade);$studentAuditLatestOutcomes[$courseID]??=['status'=>student_course_status($grade,(string)$row['semester_Name'],false),'grade'=>$grade,'term'=>(string)$row['semester_Name'],'semester_Start'=>(string)$row['semester_Start']];if($points!==null){if(!isset($studentAuditBestGrades[$courseID])||$points>$studentAuditBestGrades[$courseID]['points'])$studentAuditBestGrades[$courseID]=['grade'=>$grade,'points'=>$points,'term'=>(string)$row['semester_Name']];$credits=(int)$row['course_Credits'];$studentAuditGpaPoints+=$points*$credits;$studentAuditGpaCredits+=$credits;}}
-foreach($studentAuditCurrentCourseStatuses as $row)if($row['status']==='In Progress')$studentAuditInProgressCourseIDs[(string)$row['course_ID']]=true;
-$studentAuditEarnedCredits=student_earned_credits_from_records($studentAuditHistory);$studentAuditGpaSummary=student_gpa_summary($pdo,$studentID);$studentAuditGpa=$studentAuditGpaSummary['gpa'];$studentAuditGpaIsInitial=$studentAuditGpaSummary['is_initial'];
-$evaluateStudentAuditRequirements=static function(array $requirements) use (&$studentAuditBestGrades,&$studentAuditLatestOutcomes,&$studentAuditCurrentCourseStatusByCourse,&$studentAuditSemesterName):array{$rows=[];$completed=0;foreach($requirements as $requirement){$courseID=(string)$requirement['course_ID'];$earned=$studentAuditBestGrades[$courseID]??null;$met=$earned!==null&&grade_meets((string)$earned['grade'],(string)$requirement['min_Grade_Req']);$current=$studentAuditCurrentCourseStatusByCourse[$courseID][0]??null;$status=$met?'Completed':($current['status']??($studentAuditLatestOutcomes[$courseID]['status']??'Not Started'));$grade=$earned['grade']??($current['grade']??null);$term=$earned['term']??($current['term']??($studentAuditLatestOutcomes[$courseID]['term']??'—'));if($met)$completed++;$rows[]=['course_ID'=>$courseID,'course_Name'=>(string)$requirement['course_Name'],'course_Credits'=>(int)($requirement['course_Credits']??0),'min_Grade_Req'=>(string)$requirement['min_Grade_Req'],'grade'=>$grade,'term'=>$term,'status'=>$status,'minimum_not_met'=>false];}return ['rows'=>$rows,'completed'=>$completed,'total'=>count($requirements)];};
-$studentAuditPrograms=[];$studentAuditDeclaredMinors=$program['minor_names'];$studentAuditDeclaredMajors=$program['additional_major_names'];$studentAuditGraduateMessage=null;$studentAuditGraduateProgramCourses=[];
-foreach($program['audit_major_rows'] as $major){$req=all_rows($pdo,'SELECT mr.course_ID,mr.min_Grade_Req,c.course_Name,c.course_Credits FROM Major_Requirement mr JOIN Course c ON c.course_ID=mr.course_ID WHERE mr.major_ID=? ORDER BY mr.course_ID',[(int)$major['major_ID']]);$studentAuditPrograms[]=['type'=>'Major','name'=>(string)$major['major_Name'],'primary'=>(bool)$major['primary']]+$evaluateStudentAuditRequirements($req);}
-foreach($program['minor_rows'] as $minor){$req=all_rows($pdo,'SELECT mr.course_ID,mr.min_Grade_Req,c.course_Name,c.course_Credits FROM Minor_Requirement mr JOIN Course c ON c.course_ID=mr.course_ID WHERE mr.minor_ID=? ORDER BY mr.course_ID',[(int)$minor['minor_ID']]);$studentAuditPrograms[]=['type'=>'Minor','name'=>(string)$minor['minor_Name'],'primary'=>false]+$evaluateStudentAuditRequirements($req);}
-if(($student['student_Type']??'')==='Graduate'){$studentAuditGraduateProgramCourses=all_rows($pdo,"SELECT ag.course_ID,ag.program_course_role,c.course_Name,c.course_Credits FROM Academic_Graduate_Program_Course ag JOIN Course c ON c.course_ID=ag.course_ID AND c.course_Type='Graduate' WHERE BINARY ag.program_name=BINARY ? AND ag.dept_ID=? ORDER BY FIELD(ag.program_course_role,'FOUNDATION','ADVANCED'),c.course_level,c.course_ID",[(string)$student['graduate_Program'],(int)$student['graduate_dept_ID']]);foreach($studentAuditGraduateProgramCourses as &$option){$grade=$studentAuditBestGrades[(string)$option['course_ID']]['grade']??null;$option['grade']=$grade;$option['status']=$grade&&grade_meets($grade,'B-')?'Completed':(isset($studentAuditInProgressCourseIDs[(string)$option['course_ID']])?'In Progress':'Program Option');}unset($option);}
-$studentAuditGeneralEducationAreas=[];
-if(($student['student_Type']??'')==='Undergraduate'){$general=all_rows($pdo,'SELECT a.area_code,a.area_name,a.minimum_courses,a.minimum_credits,c.course_ID,c.course_Name,c.course_Credits FROM Academic_General_Education_Area a JOIN Academic_General_Education_Course map ON map.area_code=a.area_code JOIN Course c ON c.course_ID=map.course_ID AND c.course_Type=\'Undergraduate\' ORDER BY a.area_code,c.course_ID');$areas=[];foreach($general as $row){$code=(string)$row['area_code'];$areas[$code]??=['name'=>(string)$row['area_name'],'minimum_courses'=>(int)$row['minimum_courses'],'minimum_credits'=>(int)$row['minimum_credits'],'courses'=>[]];$areas[$code]['courses'][(string)$row['course_ID']]=$row;}foreach($areas as $area){$completed=0;$progress=0;$credits=0;foreach($area['courses'] as $cid=>$course){$grade=$studentAuditBestGrades[$cid]['grade']??null;if($grade&&grade_meets($grade,'C-')){$completed++;$credits+=(int)$course['course_Credits'];}elseif(isset($studentAuditInProgressCourseIDs[$cid]))$progress++;}$met=$completed>=$area['minimum_courses']&&$credits>=$area['minimum_credits'];$studentAuditGeneralEducationAreas[]=['name'=>$area['name'],'minimum_courses'=>$area['minimum_courses'],'minimum_credits'=>$area['minimum_credits'],'status'=>$met?'Completed':(($completed+$progress)>=$area['minimum_courses']?'In Progress':'Outstanding'),'completed_count'=>$completed,'in_progress_count'=>$progress];}}
-$studentAuditDegreeType=($student['student_Type']??'')==='Graduate'?'Graduate':'Undergraduate';$studentAuditProgramCode=stripos((string)($student['graduate_Program']??''),'phd')!==false?'PhD':"Master's";$targetRow=$studentAuditDegreeType==='Graduate'?one($pdo,'SELECT minimum_credits FROM Academic_Degree_Credit_Requirement WHERE degree_type=? AND program_name=?',[$studentAuditDegreeType,$studentAuditProgramCode]):one($pdo,"SELECT minimum_credits FROM Academic_Degree_Credit_Requirement WHERE degree_type='Undergraduate' AND program_name='' ");$studentAuditDegreeCreditTarget=$targetRow?(int)$targetRow['minimum_credits']:($studentAuditDegreeType==='Graduate'?($studentAuditProgramCode==='PhD'?60:30):120);$studentAuditDegreeCreditsRemaining=max(0,$studentAuditDegreeCreditTarget-$studentAuditEarnedCredits);$studentAuditRequirementCompletion=count($studentAuditPrograms)?array_sum(array_column($studentAuditPrograms,'completed')).' / '.array_sum(array_column($studentAuditPrograms,'total')).' requirements':'No mapped course requirements';
-$studentAuditTotalCredits=$studentAuditEarnedCredits+(int)($studentAuditSemesterStatus['registered_credits']??0);
+$studentAuditSemesterStatus = $studentAuditSemesterID !== null
+	? student_semester_enrollment_status($pdo, $studentID, (int)$studentAuditSemesterID)
+	: null;
+$degreeAuditURL = url('faculty/degree-audit.php?' . http_build_query([
+	'student_id' => $studentID,
+	'crn' => $crn ?? 0,
+	'semester_id' => $semesterID ?? 0,
+]));
 
 page_start('Student Information', 'Faculty', 'rosters.php');
 ?>
@@ -84,22 +92,42 @@ page_start('Student Information', 'Faculty', 'rosters.php');
 	</style>
 	<a class="btn fsi-back" href="<?= e(url('faculty/rosters.php')) ?>">Back to Faculty Portal</a>
 	<header class="fsi-header"><div><p class="muted">Read-only academic record</p><h1><?= e($student['first_Name'].' '.trim(($student['middle_Name'] ?? '').' '.$student['last_Name'])) ?></h1><p>Student ID <?= (int)$studentID ?></p></div><p>Course and advisee access is restricted to your assigned academic relationships.</p></header>
-	<section class="fsi-section" aria-labelledby="fsi-summary"><h2 id="fsi-summary">Academic Information</h2><div class="fsi-grid">
-		<div class="fsi-item"><span>Academic level / year</span><strong><?= e($student['student_Type']) ?> · <?= e((string)$student['student_Year']) ?></strong></div>
-		<div class="fsi-item"><span>Primary program</span><strong><?= e($program['major_display']) ?></strong></div>
-		<div class="fsi-item"><span>Graduate degree / program</span><strong><?= e($program['degree_program_display']) ?></strong></div>
-		<div class="fsi-item"><span>Additional majors</span><strong><?= e($program['additional_major_names'] ? implode(', ', $program['additional_major_names']) : 'None declared') ?></strong></div>
-		<div class="fsi-item"><span>Minors</span><strong><?= e($program['minor_names'] ? implode(', ', $program['minor_names']) : 'None declared') ?></strong></div>
-		<div class="fsi-item"><span>Department</span><strong><?= e(($student['student_Type'] ?? '') === 'Graduate' ? ($student['graduate_dept_Name'] ?? 'Not recorded') : ($student['undergraduate_dept_Name'] ?? 'Not recorded')) ?></strong></div>
-		<div class="fsi-item"><span><?= $gpaIsInitial ? 'Initial GPA' : 'Cumulative GPA' ?></span><strong><?= $gpa === null ? 'Not available' : number_format($gpa,2) ?><?= $gpaIsInitial ? ' · Initial' : '' ?></strong></div>
-		<div class="fsi-item"><span>Earned credits</span><strong><?= (int)$earnedCredits ?></strong></div>
-		<div class="fsi-item"><span>Registered credits · <?= e($studentAuditSemesterName ?: 'current term') ?></span><strong><?= (int)($studentAuditSemesterStatus['registered_credits'] ?? 0) ?></strong></div>
-		<div class="fsi-item"><span>Permitted term credit maximum</span><strong><?= (int)$creditLimit ?></strong></div>
-		<div class="fsi-item"><span>Advisor</span><strong><?= e(trim((string)($student['advisor_Name'] ?? '')) ?: 'Not assigned') ?><?= !empty($student['advisor_employment']) ? ' · '.e($student['advisor_employment']) : '' ?><?= !empty($student['advisor_department']) ? ' · '.e($student['advisor_department']) : '' ?></strong></div>
-		<div class="fsi-item"><span>Active holds</span><strong><?= e((string)one($pdo,'SELECT COUNT(*) AS total FROM Student_Hold WHERE student_ID=?',[$studentID])['total']) ?></strong></div>
-	</div></section>
+	<section class="fsi-section" aria-labelledby="fsi-summary">
+		<h2 id="fsi-summary">Academic Information</h2>
+		<?php $activeHoldCount = (int) (one($pdo, 'SELECT COUNT(*) AS total FROM Student_Hold WHERE student_ID=?', [$studentID])['total'] ?? 0); ?>
+		<div class="fsi-grid">
+			<div class="fsi-item"><span>Academic level / year</span><strong><?= e($student['student_Type']) ?> · <?= e($facultyStudentProgress['classification']) ?></strong></div>
+			<div class="fsi-item"><span>Primary program</span><strong><?= e($program['major_display']) ?></strong></div>
+			<div class="fsi-item"><span>Cumulative GPA</span><strong><?= $gpa === null || $gpaIsInitial ? 'Not yet calculated' : e(number_format($gpa, 2)) ?></strong></div>
+			<div class="fsi-item"><span>Earned credits</span><strong><?= (int) $earnedCredits ?></strong></div>
+			<div class="fsi-item"><span>Registered credits · <?= e($studentAuditSemesterName ?: 'current term') ?></span><strong><?= (int) ($studentAuditSemesterStatus['registered_credits'] ?? 0) ?></strong></div>
+			<div class="fsi-item"><span>Advisor</span><strong><?= e(trim((string) ($student['advisor_Name'] ?? '')) ?: 'Not assigned') ?></strong></div>
+			<?php if ($activeHoldCount > 0): ?>
+				<div class="fsi-item"><span>Active holds</span><strong><?= $activeHoldCount ?></strong></div>
+			<?php endif; ?>
+			<?php if ($program['additional_major_names']): ?>
+				<div class="fsi-item"><span>Additional majors</span><strong><?= e(implode(', ', $program['additional_major_names'])) ?></strong></div>
+			<?php endif; ?>
+			<?php if ($program['minor_names']): ?>
+				<div class="fsi-item"><span>Minors</span><strong><?= e(implode(', ', $program['minor_names'])) ?></strong></div>
+			<?php endif; ?>
+		</div>
+		<details>
+			<summary>More academic details</summary>
+			<dl>
+				<dt>Department</dt><dd><?= e($student['student_Type'] === 'Graduate' ? ($student['graduate_dept_Name'] ?? 'Not recorded') : ($student['undergraduate_dept_Name'] ?? 'Not recorded')) ?></dd>
+				<?php if ($student['student_Type'] === 'Graduate'): ?>
+					<dt>Graduate degree / program</dt><dd><?= e($program['degree_program_display']) ?></dd>
+				<?php endif; ?>
+				<dt>Permitted term credit maximum</dt><dd><?= (int) $creditLimit ?></dd>
+			</dl>
+		</details>
+	</section>
 	<section class="fsi-section"><h2>Registered Schedule</h2><?php if (!$schedules): ?><p>No current Fall 2026 or Spring 2027 schedule.</p><?php else: foreach($schedules as $term=>$rows): ?><h3><?= e($term) ?></h3><div class="fsi-scroll"><table><thead><tr><th>CRN</th><th>Course</th><th>Credits</th><th>Instructor</th><th>Meeting</th><th>Published overall</th></tr></thead><tbody><?php foreach($rows as $row): $grade=one($pdo,'SELECT overall_Grade FROM Overall_Grade WHERE student_ID=? AND CRN=? AND is_Published=1',[$studentID,(int)$row['CRN']]); ?><tr><td><?= (int)$row['CRN'] ?></td><td><?= e($row['course_ID'].' · '.$row['course_Name']) ?></td><td><?= (int)$row['course_Credits'] ?></td><td><?= e($row['instructor_Name'] ?: 'Not assigned') ?></td><td><?= e($row['meeting_days'].' '.$row['meeting_time']) ?></td><td><?= e($grade['overall_Grade'] ?? 'Not published') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endforeach; endif; ?></section>
-	<section class="fsi-section"><h2>Transcript</h2><?php if (!$history): ?><p>No official transcript records are available.</p><?php else: ?><div class="fsi-scroll"><table><thead><tr><th>Term</th><th>Course</th><th>Credits</th><th>Grade</th></tr></thead><tbody><?php foreach($history as $row): ?><tr><td><?= e($row['semester_Name']) ?></td><td><?= e($row['course_ID'].' · '.$row['course_Name']) ?></td><td><?= (int)$row['course_Credits'] ?></td><td><?= e($row['Grade'] ?? 'Not graded') ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
-	<section class="fsi-section"><h2>Degree Audit</h2><p><?= e($studentAuditRequirementCompletion) ?> · <?= e((string)$studentAuditEarnedCredits) ?> of <?= (int)$studentAuditDegreeCreditTarget ?> degree credits earned · <?= e((string)$studentAuditDegreeCreditsRemaining) ?> remaining</p><?php if(!$studentAuditPrograms): ?><p>No individual course requirements are mapped for the declared program.</p><?php else: foreach($studentAuditPrograms as $audit): ?><h3><?= e($audit['type'].' · '.$audit['name']) ?></h3><div class="fsi-scroll"><table><thead><tr><th>Course</th><th>Title</th><th>Minimum</th><th>Grade</th><th>Status</th></tr></thead><tbody><?php foreach($audit['rows'] as $row): ?><tr><td><?= e($row['course_ID']) ?></td><td><?= e($row['course_Name']) ?></td><td><?= e($row['min_Grade_Req']) ?></td><td><?= e($row['grade'] ?? '—') ?></td><td><?= e($row['status']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endforeach; endif; ?><?php if($studentAuditGraduateProgramCourses): ?><h3>Graduate Course Options</h3><p>These courses are approved program options; they are not individually mandatory.</p><div class="fsi-scroll"><table><thead><tr><th>Course</th><th>Title</th><th>Credits</th><th>Role</th><th>Status</th></tr></thead><tbody><?php foreach($studentAuditGraduateProgramCourses as $option): ?><tr><td><?= e($option['course_ID']) ?></td><td><?= e($option['course_Name']) ?></td><td><?= (int)$option['course_Credits'] ?></td><td><?= e($option['program_course_role']) ?></td><td><?= e($option['status']) ?><?= !empty($option['grade']) ? ' ('.e($option['grade']).')' : '' ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?><?php if($studentAuditGeneralEducationAreas): ?><h3>General Education</h3><div class="fsi-scroll"><table><thead><tr><th>Category</th><th>Minimum</th><th>Completed</th><th>In Progress</th><th>Status</th></tr></thead><tbody><?php foreach($studentAuditGeneralEducationAreas as $area): ?><tr><td><?= e($area['name']) ?></td><td><?= e($area['minimum_courses']) ?> courses / <?= e($area['minimum_credits']) ?> credits</td><td><?= (int)$area['completed_count'] ?></td><td><?= (int)$area['in_progress_count'] ?></td><td><?= e($area['status']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?><h3>Permitted Elective Classification</h3><p>Elective courses count toward Degree Audit only when mapped to the student’s declared program or approved free-elective rules.</p></section>
+	<section class="fsi-section" id="student-transcript"><h2>Unofficial Transcript</h2><?php if (array_filter($history, static fn(array $row): bool => !empty($row['is_transfer_credit']))): ?><p class="muted">Grades marked * are from approved transfer coursework and are excluded from Ashford GPA.</p><?php endif; ?><?php if (!$transcriptRows): ?><p>No course history or current registrations are available.</p><?php else: ?><div class="fsi-scroll"><table><thead><tr><th>Term</th><th>Course</th><th>Credits</th><th>Grade / Status</th></tr></thead><tbody><?php foreach($transcriptRows as $row): ?><tr><td><?= e($row['semester_Name']) ?></td><td><?= e($row['course_ID'].' · '.$row['course_Name']) ?></td><td><?= (int)$row['course_Credits'] ?></td><td><?= e(($row['Grade'] ?? 'Not graded').(!empty($row['is_transfer_credit']) ? ' *' : '')) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
+	<section class="fsi-section">
+		<h2>Degree Audit</h2>
+		<a class="btn" href="<?= e($degreeAuditURL) ?>">View degree requirements and applied credits</a>
+	</section>
 </main>
 <?php page_end(); ?>

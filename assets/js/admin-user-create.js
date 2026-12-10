@@ -33,7 +33,7 @@
       'dob-calendar': 'dob-message', user_email: 'email-message', user_role: 'role-message',
       user_password: 'password-message', user_password_confirm: 'confirm-password-message',
       major_id: 'major-id-message', faculty_type: 'faculty-type-message',
-      faculty_rank: 'faculty-rank-message', specialty: 'specialty-message',
+      faculty_rank: 'faculty-rank-message',
       office_id: 'office-message'
     };
     return form.querySelector('#' + (candidates[id] || (id ? id.replaceAll('_','-') + '-message' : '')));
@@ -157,14 +157,32 @@
     const search = form.querySelector('#department-search');
     const boxes = [...form.querySelectorAll('[name="department_ids[]"]')];
     const selected = boxes.filter(box => box.checked);
+    const facultyType = form.querySelector('#faculty_type')?.value || '';
+    const departmentLimit = facultyType === 'Part-Time' ? 1 : 3;
     const query = (search?.value || '').trim().toLocaleLowerCase();
     boxes.forEach(box => {
       const row = box.closest('[data-department-option]');
       row.hidden = !!query && !row.dataset.search.includes(query);
-      box.disabled = !box.checked && selected.length >= 3;
+      box.disabled = !box.checked && selected.length >= departmentLimit;
     });
     const count = form.querySelector('#department-count');
-    if (count) count.textContent = `${selected.length} of 3 departments selected.`;
+    if (count) count.textContent = `${selected.length} of ${departmentLimit} departments selected.`;
+    const allocationPreview = form.querySelector('#department-allocation-preview');
+    if (allocationPreview) {
+      if (selected.length === 0) {
+        allocationPreview.textContent = 'Department shares will be split evenly across selected departments.';
+      } else {
+        const baseShare = Math.round((100 / selected.length) * 100) / 100;
+        let assignedShare = 0;
+        allocationPreview.textContent = selected.map((box, index) => {
+          const share = index === selected.length - 1
+            ? Math.round((100 - assignedShare) * 100) / 100
+            : baseShare;
+          assignedShare += share;
+          return `${box.dataset.departmentName || box.value} ${share.toFixed(2)}%`;
+        }).join(' · ');
+      }
+    }
     const tags = form.querySelector('#selected-departments');
     if (tags) {
       tags.replaceChildren();
@@ -185,12 +203,22 @@
     if (message) {
       const facultyActive = role.value === 'Faculty';
       const touchedDept = touched.has(search) || boxes.some(box => touched.has(box));
-      message.textContent = facultyActive && touchedDept && selected.length === 0 ? 'Select at least one teaching department.' :
-        facultyActive && selected.length > 3 ? 'A maximum of three teaching departments is allowed.' : '';
+      message.textContent = facultyActive && touchedDept && facultyType === 'Part-Time' && selected.length !== 1
+        ? 'Part-time faculty must have exactly one teaching department.'
+        : facultyActive && touchedDept && facultyType === 'Full-Time' && selected.length === 0
+          ? 'Select at least one teaching department.'
+          : facultyActive && selected.length > 3
+            ? 'A maximum of three teaching departments is allowed.'
+            : '';
     }
   }
 
   function setRoleFields() {
+    const roleSelected = role.value !== '';
+    form.querySelectorAll('[data-after-role]').forEach(section => {
+      section.hidden = !roleSelected;
+    });
+    submit.hidden = !roleSelected;
     roleFields.forEach(fieldset => {
       const active = fieldset.dataset.roleFields === role.value;
       fieldset.hidden = !active;
@@ -274,7 +302,18 @@
     const validCredentials = !passwordError() && !confirmPasswordError();
     let roleValid = !!role.value;
     if (role.value === 'Student') roleValid = roleValid && !!form.querySelector('#major_id').value && ['Undergraduate','Graduate'].includes(form.querySelector('#student_type').value) && (form.querySelector('#student_type').value !== 'Undergraduate' || ['Full-Time','Part-Time'].includes(form.querySelector('#undergraduate_student_type').value));
-    if (role.value === 'Faculty') roleValid = roleValid && ['Full-Time','Part-Time'].includes(form.querySelector('#faculty_type').value) && !!form.querySelector('#faculty_rank').value.trim() && !!form.querySelector('#specialty').value.trim() && !!form.querySelector('#office_id').value && form.querySelectorAll('[name="department_ids[]"]:checked').length >= 1 && form.querySelectorAll('[name="department_ids[]"]:checked').length <= 3;
+    if (role.value === 'Faculty') {
+      const facultyType = form.querySelector('#faculty_type').value;
+      const departmentCount = form.querySelectorAll('[name="department_ids[]"]:checked').length;
+      const validDepartmentCount = facultyType === 'Part-Time'
+        ? departmentCount === 1
+        : departmentCount >= 1 && departmentCount <= 3;
+      roleValid = roleValid
+        && ['Full-Time','Part-Time'].includes(facultyType)
+        && !!form.querySelector('#faculty_rank').value.trim()
+        && !!form.querySelector('#office_id').value
+        && validDepartmentCount;
+    }
     if (role.value === 'Admin') roleValid = roleValid && ['Full-Access','Read-Only'].includes(form.querySelector('#security_level').value);
     if (role.value === 'StatStaff') roleValid = roleValid && ['Full-Time','Part-Time'].includes(form.querySelector('#employment_type').value);
     const emailBusy = emailState.state === 'pending';
@@ -339,6 +378,7 @@
   const departmentBoxes = [...form.querySelectorAll('[name="department_ids[]"]')];
   search?.addEventListener('input', () => { syncDepartments(); });
   departmentBoxes.forEach(box => box.addEventListener('change', () => { touched.add(box); syncDepartments(); updateForm(); }));
+  form.querySelector('#faculty_type')?.addEventListener('change', () => { syncDepartments(); updateForm(); });
 
   form.querySelector('#student_type')?.addEventListener('change', () => { const undergrad = form.querySelector('#student_type').value === 'Undergraduate'; form.querySelector('#undergraduate-type-field').hidden = !undergrad; form.querySelector('#undergraduate_student_type').disabled = !undergrad; updateForm(); });
   roleFields.forEach(fieldset => fieldset.addEventListener('input', updateForm));

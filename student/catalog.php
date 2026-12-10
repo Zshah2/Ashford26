@@ -20,6 +20,10 @@ $sql = "SELECT
 		FROM Course
 		JOIN Department
 			ON Department.dept_ID = Course.dept_ID
+		WHERE NOT EXISTS (
+        SELECT 1 FROM Academic_Course_Offering_Restriction restriction
+        WHERE restriction.course_ID = Course.course_ID AND restriction.is_active = 1
+    )
 		ORDER BY
 			Department.dept_Name,
 			Course.course_ID";

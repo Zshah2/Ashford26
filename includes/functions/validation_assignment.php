@@ -247,10 +247,11 @@ function validate_section_assignment(
 
 	} else {
 
-		$membership = one(
+		$membership = faculty_teaches_department(
 			$pdo,
-			'SELECT 1 FROM Faculty_Department WHERE faculty_ID = ? AND dept_ID = ?',
-			[$proposed['faculty_ID'], (int) $course['dept_ID']]
+			(int) $proposed['faculty_ID'],
+			(string) $proposed['course_ID'],
+			(int) $proposed['semester_ID']
 		);
 
 		if (!$membership) {

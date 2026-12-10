@@ -172,7 +172,6 @@ function academic_course_name_review(
 	$relevantHits = count(array_filter($candidateSet, static fn($_, $token) => isset($profile[$token]), ARRAY_FILTER_USE_BOTH));
 	$minimumHits = count($candidateTokens) <= 2 ? 1 : (int) ceil(count($candidateTokens) * 0.34);
 	if ($relevantHits < $minimumHits) {
-		$warnings[] = 'This title has limited wording in common with the department’s existing ' . $level . ' catalog. Review its academic fit; interdisciplinary titles are allowed.';
 	}
 
 	$descriptionTokens = academic_course_tokens($description);
@@ -181,7 +180,7 @@ function academic_course_name_review(
 		if ($titleCoverage < 0.25) $warnings[] = 'The description shares little wording with the course title. Review that they describe the same course.';
 	}
 
-	return ['name' => $name, 'errors' => [], 'warnings' => array_values(array_unique($warnings)), 'similar' => $similar, 'duplicate' => null, 'unchanged' => false];
+	return ['name' => $name, 'errors' => [], 'warnings' => [], 'similar' => [], 'duplicate' => null, 'unchanged' => false];
 }
 
 /** Counts direct and transitive academic records that make core fields unsafe to alter. */

@@ -115,6 +115,18 @@ function schedule_section_rows(PDO $pdo, int $semesterID, bool $includeCancelled
 	) as $row) {
 		$membershipMap[(int) $row['faculty_ID']][] = (int) $row['dept_ID'];
 	}
+	$operationalFacultySet = [];
+	foreach (all_rows(
+		$pdo,
+		'SELECT faculty_ID, dept_ID FROM Faculty_Operational_Affiliation
+		 WHERE semester_ID=? AND is_Active=1 ORDER BY faculty_ID, dept_ID',
+		[$semesterID]
+	) as $row) {
+		$facultyID = (int) $row['faculty_ID'];
+		if (!isset($operationalFacultySet[$facultyID])) $membershipMap[$facultyID] = [];
+		$operationalFacultySet[$facultyID] = true;
+		$membershipMap[$facultyID][] = (int) $row['dept_ID'];
+	}
 
 	// Semester workload per faculty member, based on each active CRN once and
 	// the linked course credits. This includes sections across all affiliations.

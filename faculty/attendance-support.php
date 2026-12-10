@@ -3,11 +3,16 @@
 declare(strict_types=1);
 
 /** Shared, semester-scoped helpers for Faculty attendance pages and actions. */
-function faculty_attendance_semesters(PDO $pdo): array
+function faculty_attendance_semesters(PDO $pdo, int $facultyID = 0): array
 {
     return semester_sort_order(
         $pdo,
-        "semester_Name IN ('Fall 2026', 'Spring 2027')"
+        "semester_Name IN ('Fall 2026', 'Spring 2027')
+         OR (semester_Name IN ('Fall 2024', 'Spring 2025') AND ? > 0 AND EXISTS (
+             SELECT 1 FROM Faculty_Roster_History fh
+             WHERE fh.faculty_ID=? AND fh.semester_ID=Semester.semester_ID
+         ))",
+        [$facultyID, $facultyID]
     );
 }
 
@@ -56,13 +61,18 @@ function faculty_attendance_sections(PDO $pdo, int $facultyId, int $semesterId):
     );
 }
 
-/** Read-only history may include a cancelled assigned section when it has saved attendance. */
+/** Read-only history includes prior instructors and cancelled sections with saved attendance. */
 function faculty_attendance_history_sections(PDO $pdo, int $facultyId, int $semesterId): array
 {
 	if ($semesterId <= 0) return [];
 	return all_rows(
 		$pdo,
-		"SELECT cs.CRN, cs.course_ID, c.course_Name, c.course_Credits,
+		"SELECT COALESCE(fh.is_demo_access,0) AS is_demo_access,
+		        EXISTS (SELECT 1 FROM Archived_Demo_Attendance ada
+		                WHERE ada.CRN=cs.CRN AND ada.semester_ID=cs.semester_ID) AS has_demo_attendance,
+		        EXISTS (SELECT 1 FROM Attendance official_a
+		                WHERE official_a.CRN=cs.CRN) AS has_official_attendance,
+		        cs.CRN, cs.course_ID, c.course_Name, c.course_Credits,
 		        cs.semester_ID, cs.time_Slot_ID, cs.time_Slot_ID_2, cs.section_No, cs.faculty_ID,
 			        cs.is_Cancelled, s.semester_Name, s.semester_Start, s.semester_End, s.last_instructional_day, s.attendance_calendar_confirmed,
 		        CASE WHEN cs.is_Cancelled=1 THEN COALESCE(
@@ -70,15 +80,27 @@ function faculty_attendance_history_sections(PDO $pdo, int $facultyId, int $seme
 		          (SELECT CONCAT(MAX(a.attendance_Date),' 23:59:59') FROM Attendance a WHERE a.CRN=cs.CRN),
 		          (SELECT MAX(asub.submitted_At) FROM Attendance_Submission asub WHERE asub.CRN=cs.CRN)
 	        ) ELSE NULL END cancelled_at,
-		        (SELECT COUNT(DISTINCT e.student_ID) FROM Enrollment e
-		         WHERE e.CRN=cs.CRN AND e.semester_ID=cs.semester_ID) actual_enrollment
+		         (SELECT COUNT(DISTINCT h.student_ID) FROM Student_History h
+		         WHERE h.CRN=cs.CRN AND h.semester_ID=cs.semester_ID
+	         AND h.course_ID=cs.course_ID) actual_enrollment
 		 FROM Course_Section cs
 		 JOIN Course c ON c.course_ID = cs.course_ID
 		 JOIN Semester s ON s.semester_ID = cs.semester_ID
-		 WHERE cs.faculty_ID = ? AND cs.semester_ID = ?
-		   AND (cs.is_Cancelled = 0 OR EXISTS (SELECT 1 FROM Attendance a WHERE a.CRN = cs.CRN))
+		 LEFT JOIN Faculty_Roster_History fh ON fh.CRN=cs.CRN
+		  AND fh.semester_ID=cs.semester_ID AND fh.faculty_ID=?
+		 WHERE cs.semester_ID = ?
+		   AND (cs.faculty_ID = ? OR fh.faculty_ID IS NOT NULL OR EXISTS (
+		     SELECT 1 FROM Academic_Faculty_Assignment_Repair_Archive ar
+             JOIN Faculty prior_faculty ON prior_faculty.faculty_ID=ar.prior_faculty_ID
+		     WHERE ar.CRN=cs.CRN AND ar.semester_ID=cs.semester_ID
+		       AND ar.course_ID COLLATE utf8mb4_unicode_ci=cs.course_ID AND TRIM(ar.reason)<>''
+		       AND ar.prior_faculty_ID=?
+		   ))
+		   AND (cs.is_Cancelled = 0
+		     OR EXISTS (SELECT 1 FROM Attendance a WHERE a.CRN = cs.CRN)
+		     OR EXISTS (SELECT 1 FROM Archived_Demo_Attendance a WHERE a.CRN=cs.CRN AND a.semester_ID=cs.semester_ID))
 		 ORDER BY c.course_ID, cs.section_No, cs.CRN",
-		[$facultyId, $semesterId]
+		[$facultyId, $semesterId, $facultyId, $facultyId]
 	);
 }
 
@@ -234,8 +256,36 @@ function faculty_attendance_session_list(PDO $pdo, array $section, ?DateTimeImmu
 }
 
 /** Roster from current enrollments, cancellation snapshots, and saved history. */
-function faculty_attendance_history_roster(PDO $pdo, array $section, string $date): array
+function faculty_attendance_history_roster(PDO $pdo, array $section, string $date, bool $demoAttendance = false): array
 {
+	if ($demoAttendance) {
+		return all_rows($pdo,
+			"SELECT h.student_ID, u.first_Name, u.middle_Name, u.last_Name,
+			        a.Present_Absent
+			 FROM Student_History h
+			 JOIN User u ON u.user_ID=h.student_ID AND u.user_Type='Student'
+			 LEFT JOIN Archived_Demo_Attendance a ON a.student_ID=h.student_ID
+			  AND a.CRN=h.CRN AND a.semester_ID=h.semester_ID
+			  AND a.attendance_Date=?
+			 WHERE h.CRN=? AND h.semester_ID=? AND h.course_ID=?
+			 ORDER BY u.last_Name,u.first_Name,h.student_ID",
+			[$date,(int)$section['CRN'],(int)$section['semester_ID'],(string)$section['course_ID']]
+		);
+	}
+	// Use the students actually marked on this date. Current enrollments can
+	// differ after adds or drops, and older saved marks may lack a submission row.
+	$savedRows = all_rows($pdo,
+		"SELECT a.student_ID, u.first_Name, u.middle_Name, u.last_Name, a.Present_Absent
+		 FROM Attendance a JOIN User u ON u.user_ID=a.student_ID AND u.user_Type='Student'
+		 WHERE a.CRN=? AND a.attendance_Date=?
+		 ORDER BY u.last_Name,u.first_Name,a.student_ID",
+		[(int)$section['CRN'], $date]);
+	if ($savedRows !== [] || faculty_attendance_submission($pdo, (int)$section['CRN'], (int)$section['semester_ID'], $date)) {
+		return $savedRows;
+	}
+	if (empty($section['is_Cancelled']) && in_array($section['semester_Name'], ['Fall 2026', 'Spring 2027'], true)) {
+		return faculty_attendance_roster($pdo, $section, $date);
+	}
 	return all_rows($pdo,
 		"SELECT r.student_ID, u.first_Name, u.middle_Name, u.last_Name, a.Present_Absent
 		 FROM (

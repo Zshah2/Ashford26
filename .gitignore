@@ -21,3 +21,6 @@ storage/
 !database/schema.sql
 !database/migrations/
 !database/migrations/*.sql
+.local_backups/
+integration/
+.local_secrets/

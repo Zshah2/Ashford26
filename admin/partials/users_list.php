@@ -57,6 +57,9 @@ admin_block_direct_include(__FILE__);
 <?php if ((int)$user['lock_var'] === 1 && $isLockManager): ?>
 <form method="post" action="users.php" onsubmit="return confirm('Unlock this account?');"><?= csrf_field() ?><input type="hidden" name="action" value="unlock"><input type="hidden" name="user_id" value="<?= e($user['user_ID']) ?>"><button class="btn small" type="submit">Unlock</button></form>
 <?php elseif ($isLockManager || ($isFullAccess && $user['user_Type'] !== 'Admin')): ?><a class="btn small" href="users.php?<?= e(http_build_query(['edit'=>$user['user_ID'],'search'=>$search,'role'=>$roleFilter,'page'=>$page])) ?>">Manage</a><?php endif; ?>
+<?php if ($isLockManager && !$isReadOnly && $user['user_Type'] !== 'Admin'): ?>
+<a class="btn small" href="<?= e(url('admin/reset-user-password.php?user_id=' . (int) $user['user_ID'])) ?>">Reset Password</a>
+<?php endif; ?>
 <?php endif; ?>
 </div></td>
 </tr>

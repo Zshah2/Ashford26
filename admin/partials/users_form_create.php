@@ -16,7 +16,7 @@ $showAccountResult = is_array($usersCreateResult ?? null);
     <div>
       <p class="dashboard-eyebrow">Accounts</p>
       <h2 id="user-create-title">Create Account</h2>
-      <p>Enter the user's details and choose which portal they can access.</p>
+      <p>Choose an account role to begin.</p>
     </div>
   </header>
 
@@ -34,7 +34,24 @@ $showAccountResult = is_array($usersCreateResult ?? null);
     <?= csrf_field() ?>
     <input type="hidden" name="action" value="create">
 
-    <section class="user-create-section" aria-labelledby="user-personal-heading">
+    <section class="user-create-section" aria-labelledby="user-account-heading">
+      <div class="user-create-section-heading"><h3 id="user-account-heading">Account Information</h3><p>Select the portal role for this account.</p></div>
+      <div class="user-create-grid user-create-grid-two">
+        <div class="user-create-field" data-field="user_role">
+          <label for="user_role">Account Role <span class="user-create-required" aria-hidden="true">*</span></label>
+          <select id="user_role" name="user_role" required aria-describedby="role-message">
+            <option value="">Select an account role</option>
+            <option value="Student" <?= $createValue('user_role') === 'Student' ? 'selected' : '' ?>>Student</option>
+            <option value="Faculty" <?= $createValue('user_role') === 'Faculty' ? 'selected' : '' ?>>Faculty</option>
+            <option value="StatStaff" <?= $createValue('user_role') === 'StatStaff' ? 'selected' : '' ?>>Statistics Staff</option>
+            <?php if ($isLockManager): ?><option value="Admin" <?= $createValue('user_role') === 'Admin' ? 'selected' : '' ?>>Administrator</option><?php endif; ?>
+          </select>
+          <small id="role-message" class="user-create-message" aria-live="polite"></small>
+        </div>
+      </div>
+    </section>
+
+    <section class="user-create-section" aria-labelledby="user-personal-heading" data-after-role hidden>
       <div class="user-create-section-heading"><h3 id="user-personal-heading">Personal Information</h3><p>Use the name and birth date shown on the person's university records.</p></div>
       <div class="user-create-grid user-create-grid-three">
         <div class="user-create-field" data-field="first_name">
@@ -74,7 +91,9 @@ $showAccountResult = is_array($usersCreateResult ?? null);
       </div>
     </section>
 
-    <section class="user-create-section" aria-labelledby="user-credentials-heading">
+    <?php require __DIR__ . '/users_form_create_fields.php'; ?>
+
+    <section class="user-create-section" aria-labelledby="user-credentials-heading" data-after-role hidden>
       <div class="user-create-section-heading"><h3 id="user-credentials-heading">Account Credentials</h3><p>Set the email and initial password used to sign in.</p></div>
       <div class="user-create-grid user-create-grid-two">
         <div class="user-create-field" data-field="user_email">
@@ -97,30 +116,43 @@ $showAccountResult = is_array($usersCreateResult ?? null);
       <label class="user-create-password-toggle" for="user-password-visibility"><input id="user-password-visibility" type="checkbox" aria-controls="user_password user_password_confirm">Show passwords</label>
     </section>
 
-    <section class="user-create-section" aria-labelledby="user-account-heading">
-      <div class="user-create-section-heading"><h3 id="user-account-heading">Account Information</h3><p>Select the portal role for this account.</p></div>
-      <div class="user-create-grid user-create-grid-two">
-        <div class="user-create-field" data-field="user_role">
-          <label for="user_role">Account Role <span class="user-create-required" aria-hidden="true">*</span></label>
-          <select id="user_role" name="user_role" required aria-describedby="role-message">
-            <option value="">Select an account role</option>
-            <option value="Student" <?= $createValue('user_role') === 'Student' ? 'selected' : '' ?>>Student</option>
-            <option value="Faculty" <?= $createValue('user_role') === 'Faculty' ? 'selected' : '' ?>>Faculty</option>
-            <option value="StatStaff" <?= $createValue('user_role') === 'StatStaff' ? 'selected' : '' ?>>Statistics Staff</option>
-            <?php if ($isLockManager): ?><option value="Admin" <?= $createValue('user_role') === 'Admin' ? 'selected' : '' ?>>Administrator</option><?php endif; ?>
-          </select>
-          <small id="role-message" class="user-create-message" aria-live="polite"></small>
-        </div>
-      </div>
-    </section>
-
-    <?php require __DIR__ . '/users_form_create_fields.php'; ?>
 
     <footer class="user-create-actions">
       <a class="user-create-cancel" href="<?= e(url('admin/users.php')) ?>">Cancel</a>
-      <button type="submit" id="users-create-submit" class="user-create-submit" disabled>Create Account</button>
+      <button type="submit" id="users-create-submit" class="user-create-submit" hidden disabled>Create Account</button>
     </footer>
     <p id="users-create-form-status" class="user-create-form-status" role="status" aria-live="polite"></p>
   </form>
 </section>
-<script src="<?= e(url('assets/js/admin-user-create.js')) ?>" defer></script>
+<script>
+(() => {
+  const form = document.getElementById('users-create-form');
+  if (!form) return;
+  const role = form.querySelector('#user_role');
+  const submit = form.querySelector('#users-create-submit');
+  const updateRoleStep = () => {
+    const selected = role.value !== '';
+    form.querySelectorAll('[data-after-role]').forEach(section => { section.hidden = !selected; });
+    form.querySelectorAll('[data-role-fields]').forEach(fieldset => {
+      const active = fieldset.dataset.roleFields === role.value;
+      fieldset.hidden = !active;
+      fieldset.disabled = !active;
+    });
+    const studentType = form.querySelector('#student_type');
+    const undergraduateType = form.querySelector('#undergraduate_student_type');
+    const undergraduateWrap = form.querySelector('#undergraduate-type-field');
+    if (studentType && undergraduateType && undergraduateWrap) {
+      const isUndergraduate = role.value === 'Student' && studentType.value === 'Undergraduate';
+      undergraduateWrap.hidden = !isUndergraduate;
+      undergraduateType.disabled = !isUndergraduate;
+    }
+    submit.hidden = !selected;
+    // Server-side validation remains authoritative if the main validator script fails to load.
+    if (selected) submit.disabled = false;
+  };
+  role.addEventListener('change', updateRoleStep);
+  form.querySelector('#student_type')?.addEventListener('change', updateRoleStep);
+  updateRoleStep();
+})();
+</script>
+<script src="<?= e(url('assets/js/admin-user-create.js')) ?>?v=20261209-role-step" defer></script>

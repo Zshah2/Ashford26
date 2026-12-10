@@ -6,6 +6,7 @@ require_once '../config/database.php';
 require_once '../includes/layout.php';
 require_once '../includes/functions.php';
 require_once '../includes/helpers.php';
+require_once '../includes/functions/faculty_operational.php';
 
 require_role(['Faculty']);
 
@@ -20,7 +21,6 @@ $sql = "SELECT
             User.state,
             Login.user_Email,
             Faculty.faculty_Rank,
-            Faculty.Specialty,
             Building.Bldg_Name AS office_Building,
             Room.room_Number AS office_Room
         FROM User
@@ -32,6 +32,19 @@ $sql = "SELECT
         WHERE User.user_ID = ? AND User.user_Type = 'Faculty'";
 
 $faculty = one($pdo, $sql, [$facultyID]);
+
+$fallTerm = one(
+    $pdo,
+    "SELECT semester_ID FROM Semester WHERE semester_Name = ?",
+    ['Fall 2026']
+);
+
+$operationalFaculty = faculty_operational_information(
+    $pdo,
+    $facultyID,
+    (int) ($fallTerm['semester_ID'] ?? 0)
+);
+
 
 page_start('My Profile', 'Faculty', 'profile.php');
 
@@ -134,12 +147,25 @@ $location = $faculty
                     <dd><?= e($fullName !== '' ? $fullName : 'Not listed') ?></dd>
                 </div>
                 <div class="faculty-profile-row">
-                    <dt>Rank</dt>
+                    <dt>Employment Type</dt>
+<dd><?= e($operationalFaculty['faculty_Type'] ?? 'Unknown') ?></dd>
+</div>
+
+<div class="faculty-profile-row">
+    <dt>Teaching Level</dt>
+    <dd><?= e($operationalFaculty['teaching_Level'] ?? 'Not assigned') ?></dd>
+</div>
+
+<?php foreach (($operationalFaculty['departments'] ?? []) as $department): ?>
+<div class="faculty-profile-row">
+    <dt><?= e($department['affiliation_Role']) ?> Department</dt>
+    <dd><?= e($department['dept_Name']) ?></dd>
+</div>
+<?php endforeach; ?>
+
+<div class="faculty-profile-row">
+    <dt>Rank</dt>
                     <dd><?= e((string) ($faculty['faculty_Rank'] ?? 'Not listed')) ?></dd>
-                </div>
-                <div class="faculty-profile-row">
-                    <dt>Specialty</dt>
-                    <dd><?= e((string) ($faculty['Specialty'] ?? 'Not listed')) ?></dd>
                 </div>
                 <div class="faculty-profile-row">
                     <dt>Email</dt>

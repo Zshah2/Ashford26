@@ -5,12 +5,18 @@ declare(strict_types=1);
 // Master_Schedule record helpers (status, optimistic concurrency, audit).
 
 /**
- * Canonical read-only Master Schedule rows for all portals.
- * Includes canceled records so every portal can show the same status and counts.
+ * Canonical read-only operational Master Schedule rows for all portals.
+ * Cancelled sections stay in their historical tables and do not display as
+ * operational schedule rows.
  */
 function master_schedule_display_rows(PDO $pdo, int $semesterID): array
 {
-	$rows = schedule_section_rows($pdo, $semesterID, true);
+	$semesterName = (string) (one(
+		$pdo,
+		'SELECT semester_Name FROM Semester WHERE semester_ID = ?',
+		[$semesterID]
+	)['semester_Name'] ?? '');
+	$rows = schedule_section_rows($pdo, $semesterID);
 	foreach ($rows as &$row) {
 		$isCancelled = (int) ($row['is_Cancelled'] ?? 0) === 1;
 		$row['schedule_Status'] = $isCancelled
@@ -21,6 +27,16 @@ function master_schedule_display_rows(PDO $pdo, int $semesterID): array
 			(int) ($row['maximum_enrollment'] ?? 0),
 			$isCancelled
 		);
+		if ($semesterName === 'Fall 2026') {
+			// Fall 2026 public schedule views intentionally mask the operational
+			// counts; source rosters and registration calculations remain intact.
+			$row['capacity'] = 0;
+			$row['room_Capacity'] = 0;
+			$row['maximum_enrollment'] = 0;
+			$row['enrolled'] = 0;
+			$row['remaining_Seats'] = 0;
+			$row['available_Seats'] = 0;
+		}
 	}
 	unset($row);
 	return $rows;

@@ -259,6 +259,29 @@ function grade_component_submission_status(
 }
 
 /** Corrections use the shared semester grade deadline, without grade exceptions. */
+/** Faculty correction requests have their own cutoff; direct grade entry uses its existing window. */
+function faculty_grade_request_window_status(PDO $pdo, int $crn, ?string $actionAt = null): array
+{
+    $ordinary = grade_correction_deadline_status($pdo, $crn, $actionAt);
+    if ($ordinary[0]) return $ordinary;
+
+    $window = one($pdo, "SELECT w.closes_at, w.time_zone, s.semester_Start
+        FROM Course_Section c JOIN Semester s USING (semester_ID)
+        JOIN Academic_Grade_Window w USING (semester_ID)
+        WHERE c.CRN = ? AND c.is_Cancelled = 0", [$crn]);
+    if (!$window || !$window['semester_Start']) return $ordinary;
+
+    try {
+        $timezone = new DateTimeZone((string) $window['time_zone']);
+        $start = new DateTimeImmutable((string) $window['semester_Start'], $timezone);
+        $end = new DateTimeImmutable((string) $window['closes_at'], $timezone);
+        $at = new DateTimeImmutable($actionAt ?? 'now', $timezone);
+    } catch (Throwable) {
+        return $ordinary;
+    }
+    return $at >= $start && $at <= $end ? [true, 'Open for Faculty correction requests'] : $ordinary;
+}
+
 function grade_correction_deadline_status(
 	PDO $pdo,
 	int $crn,

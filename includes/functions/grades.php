@@ -222,7 +222,8 @@ function student_official_grade_records(PDO $pdo, int $studentID): array
 		$pdo,
 		"SELECT sh.CRN, sh.course_ID, sh.semester_ID, sh.Grade,
 		        c.course_Name, c.course_Credits,
-		        s.semester_Name, s.semester_Start
+		        s.semester_Name, s.semester_Start,
+		        0 AS is_transfer_credit, NULL AS transfer_source_term, 0 AS is_synthetic_transfer
 		 FROM Student_History sh
 		 JOIN Course c ON c.course_ID = sh.course_ID
 		 JOIN Semester s ON s.semester_ID = sh.semester_ID
@@ -237,7 +238,8 @@ function student_official_grade_records(PDO $pdo, int $studentID): array
 		 SELECT og.CRN, cs.course_ID, cs.semester_ID,
 		        og.overall_Grade AS Grade,
 		        c.course_Name, c.course_Credits,
-		        s.semester_Name, s.semester_Start
+		        s.semester_Name, s.semester_Start,
+		        0 AS is_transfer_credit, NULL AS transfer_source_term, 0 AS is_synthetic_transfer
 		 FROM Overall_Grade og
 		 JOIN Course_Section cs ON cs.CRN = og.CRN
 		 JOIN Course c ON c.course_ID = cs.course_ID
@@ -245,8 +247,18 @@ function student_official_grade_records(PDO $pdo, int $studentID): array
 		 WHERE og.student_ID = ?
 		   AND og.is_Published = 1
 		   AND og.overall_Grade IS NOT NULL
-		 ORDER BY semester_Start, CRN",
-		[$studentID, $studentID]
+		 UNION ALL
+		 SELECT NULL AS CRN, tc.course_ID, s.semester_ID,
+		        tc.transfer_Grade AS Grade,
+		        c.course_Name, tc.course_Credits,
+		        s.semester_Name, s.semester_Start,
+		        1 AS is_transfer_credit, tc.source_Term AS transfer_source_term, tc.is_Synthetic AS is_synthetic_transfer
+		 FROM Student_Transfer_Credit tc
+		 JOIN Course c ON c.course_ID = tc.course_ID
+		 JOIN Semester s ON s.semester_Name = tc.source_Term
+		 WHERE tc.student_ID = ? AND tc.is_Approved = 1
+		 ORDER BY semester_Start, is_transfer_credit, CRN",
+		[$studentID, $studentID, $studentID]
 	);
 }
 
@@ -256,6 +268,7 @@ function student_gpa_summary(PDO $pdo, int $studentID): array
 	$pointsTotal = 0.0;
 	$creditsTotal = 0;
 	foreach (student_official_grade_records($pdo, $studentID) as $record) {
+		if (!empty($record['is_transfer_credit'])) continue;
 		$points = grade_points((string) ($record['Grade'] ?? ''));
 		$credits = (int) ($record['course_Credits'] ?? 0);
 		if ($points === null || $credits <= 0) continue;

@@ -22,7 +22,10 @@ $sql = "SELECT
 		d.dept_Name
 	FROM Course c
 	JOIN Department d ON d.dept_ID = c.dept_ID
-	WHERE 1 = 1";
+	WHERE NOT EXISTS (
+        SELECT 1 FROM Academic_Course_Offering_Restriction restriction
+        WHERE restriction.course_ID = c.course_ID AND restriction.is_active = 1
+    )";
 
 $params = [];
 
@@ -62,7 +65,7 @@ $sql .= ' ORDER BY d.dept_Name, c.course_ID';
 $prerequisiteMap = [];
 
 foreach ($prerequisiteRows as $prerequisite) {
-	$prerequisiteMap[(int) $prerequisite['course_ID']][] =
+	$prerequisiteMap[(string) $prerequisite['course_ID']][] =
 		$prerequisite['prereq_ID'] . ' ' . $prerequisite['prereq_Name']
 		. ' (min grade ' . $prerequisite['min_Grade_Req'] . ')';
 }
@@ -155,9 +158,9 @@ public_page_start('Courses & Prerequisites');
 						<td>
 							<?php if ($prerequisitesError !== ''): ?>
 								<span class="muted">Unavailable</span>
-							<?php elseif (!empty($prerequisiteMap[(int) $course['course_ID']])): ?>
+							<?php elseif (!empty($prerequisiteMap[(string) $course['course_ID']])): ?>
 								<ul class="public-requirement-list">
-									<?php foreach ($prerequisiteMap[(int) $course['course_ID']] as $label): ?>
+									<?php foreach ($prerequisiteMap[(string) $course['course_ID']] as $label): ?>
 										<li><?= e($label) ?></li>
 									<?php endforeach; ?>
 								</ul>

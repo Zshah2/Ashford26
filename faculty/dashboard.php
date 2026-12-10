@@ -13,12 +13,13 @@ require_role(['Faculty']);
 $facultyID = (int) $_SESSION['user_id'];
 $faculty = one(
 	$pdo,
-	"SELECT f.faculty_ID, f.Specialty, u.first_Name, u.middle_Name, u.last_Name
+	"SELECT f.faculty_ID, u.first_Name, u.middle_Name, u.last_Name
 	 FROM Faculty f
 	 JOIN User u ON u.user_ID = f.faculty_ID
 	 WHERE f.faculty_ID = ? AND u.user_Type = 'Faculty'",
 	[$facultyID]
 );
+
 
 page_start('Faculty Overview', 'Faculty', 'dashboard.php');
 ?>
@@ -400,6 +401,143 @@ body.faculty-portal-shell .content .faculty-overview table th {
 @media (prefers-reduced-motion: reduce) {
 	.faculty-overview *, .faculty-overview *::before, .faculty-overview *::after { scroll-behavior: auto !important; }
 }
+
+/* V3 compact faculty affiliations and roster navigation */
+.faculty-overview .fo-departments {
+    display: inline;
+    line-height: 1.6;
+    font-size: .92rem;
+    font-weight: 600;
+}
+
+.faculty-overview .fo-details > .fo-detail:first-child {
+    grid-column: 1 / -1;
+}
+
+.faculty-overview .fo-information {
+    padding: 16px 20px;
+}
+
+.faculty-overview .fo-roster-link {
+    color: #174d91;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.faculty-overview .fo-roster-link:hover,
+.faculty-overview .fo-roster-link:focus-visible {
+    text-decoration: underline;
+}
+
+
+/* V3 compact faculty overview */
+
+.faculty-overview .fo-information {
+    padding: 20px 24px;
+    gap: 16px 24px;
+}
+
+.faculty-overview .fo-merged-summary {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+    border-top: 1px solid var(--fo-border);
+    padding-top: 16px;
+    margin: 0;
+}
+
+.faculty-overview .fo-merged-summary .fo-metric {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 4px 20px;
+    min-height: 0;
+    height: auto;
+}
+
+.faculty-overview .fo-merged-summary .fo-metric:first-child {
+    padding-left: 0;
+}
+
+.faculty-overview .fo-merged-summary .fo-metric
++ .fo-metric {
+    border-left: 1px solid var(--fo-border);
+}
+
+.faculty-overview .fo-merged-summary .fo-metric h2 {
+    font-size: .85rem;
+    font-weight: 600;
+    color: var(--fo-muted);
+    margin: 0 0 5px;
+}
+
+.faculty-overview .fo-merged-summary .fo-metric p {
+    font-size: 1.65rem;
+    line-height: 1.2;
+    font-weight: 700;
+    color: var(--fo-navy);
+    margin: 0;
+}
+
+.faculty-overview .fo-schedule table {
+    width: 100%;
+    min-width: 0 !important;
+    table-layout: auto;
+}
+
+.faculty-overview .fo-schedule th,
+.faculty-overview .fo-schedule td {
+    padding: 10px 8px;
+    font-size: .82rem;
+    white-space: normal;
+    overflow-wrap: normal;
+}
+
+.faculty-overview .fo-schedule th {
+    letter-spacing: 0;
+}
+
+.faculty-overview .fo-crn-cell {
+    white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+    .faculty-overview .fo-information {
+        padding: 16px;
+    }
+
+    .faculty-overview .fo-merged-summary
+    .fo-metric {
+        padding: 4px 10px;
+    }
+
+    .faculty-overview .fo-merged-summary
+    .fo-metric h2 {
+        font-size: .75rem;
+    }
+
+    .faculty-overview .fo-table-scroll {
+        overflow-x: auto;
+    }
+
+    .faculty-overview .fo-schedule table {
+        min-width: 850px !important;
+    }
+}
+
+
+.fo-request-overview{padding:16px 20px}
+.fo-request-overview h2{margin:0 0 8px}
+.fo-request-overview h3{margin:10px 0 4px;font-size:1rem}
+.fo-request-overview summary{cursor:pointer;font-weight:600;color:var(--fo-navy)}
+.fo-request-list{list-style:none;margin:0 0 8px;padding:0}
+.fo-request-list li{padding:7px 0;border-bottom:1px solid var(--fo-border);overflow-wrap:anywhere}
+.fo-request-list small{color:var(--fo-muted)}
+.fo-request-list p{margin:4px 0 0;white-space:pre-line}
+.fo-request-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.fo-request-status{padding:2px 8px;border-radius:10px;background:var(--fo-wash);color:var(--fo-navy);font-weight:600}
 </style>
 
 <section class="faculty-overview" aria-label="Faculty overview information">
@@ -414,7 +552,6 @@ body.faculty-portal-shell .content .faculty-overview table th {
 		$semesterID = 0;
 		$isHistoricalOverview = false;
 		$overviewSemesterName = 'Fall 2026';
-		$departments = [];
 		$sections = [];
 		$workload = [
 			'assigned_sections' => 0,
@@ -435,18 +572,24 @@ body.faculty-portal-shell .content .faculty-overview table th {
 				[$facultyID]
 			);
 			$fallbackSemesterID = 0;
+			$currentSemesterID = 0;
+			$today = date('Y-m-d');
 			foreach ($overviewSemesters as $semesterOption) {
 				$optionID = (int) $semesterOption['semester_ID'];
 				$semesterById[$optionID] = $semesterOption;
+                if (in_array($semesterOption['semester_Name'], ['Fall 2026', 'Spring 2027'], true)
+                    && $semesterOption['semester_Start'] && $semesterOption['semester_End']
+                    && $semesterOption['semester_Start'] <= $today && $today <= $semesterOption['semester_End']) {
+                    $currentSemesterID = $optionID;
+                }
 				if ((string) $semesterOption['semester_Name'] === 'Fall 2026') $fallbackSemesterID = $optionID;
 			}
 			$requestedSemesterID = filter_var($_GET['semester'] ?? null, FILTER_VALIDATE_INT);
 			$semesterID = $requestedSemesterID !== false && isset($semesterById[(int) $requestedSemesterID])
 				? (int) $requestedSemesterID
-				: ($fallbackSemesterID ?: (int) ($overviewSemesters[0]['semester_ID'] ?? 0));
+				: ($currentSemesterID ?: $fallbackSemesterID ?: (int) ($overviewSemesters[0]['semester_ID'] ?? 0));
 			$semester = $semesterById[$semesterID] ?? null;
 			$overviewSemesterName = (string) ($semester['semester_Name'] ?? 'Semester unavailable');
-			$departments = faculty_departments($pdo, $facultyID);
 			if ($semester) {
 				$isHistoricalOverview = !in_array($overviewSemesterName, ['Fall 2026', 'Spring 2027'], true);
 				$sections = $isHistoricalOverview
@@ -538,9 +681,28 @@ body.faculty-portal-shell .content .faculty-overview table th {
 			$loadError = true;
 			error_log('Faculty Overview data could not be loaded.');
 		}
-		$facultyStatus = $workload['teaching_credits'] === null
-			? 'Status unavailable'
-			: faculty_teaching_employment_type((int) $workload['teaching_credits']);
+		$facultyStatus = !$semester ? 'Unknown' : match ((int) $workload['assigned_sections']) {
+            0 => 'Unassigned',
+            1 => 'Part-Time',
+            default => 'Full-Time',
+        };
+		$departmentCredits = [];
+		$countedSections = [];
+		foreach ($sections as $section) {
+			$crn = (int) ($section['CRN'] ?? 0);
+			if ($crn <= 0 || isset($countedSections[$crn]) || !empty($section['is_Cancelled'])) continue;
+			$countedSections[$crn] = true;
+			$name = trim((string) ($section['course_Department'] ?? '')) ?: 'Department unavailable';
+			$departmentCredits[$name] = ($departmentCredits[$name] ?? 0) + (int) ($section['course_Credits'] ?? 0);
+		}
+		arsort($departmentCredits);
+		$departmentLabels = [];
+		$totalCredits = $workload['teaching_credits'];
+		foreach ($departmentCredits as $name => $credits) {
+			$departmentLabels[] = $totalCredits > 0
+				? $name . ' (' . round(100 * $credits / $totalCredits, 1) . '%)'
+				: $name;
+		}
 
 		$facultyName = trim(implode(' ', array_filter([
 			(string) ($faculty['first_Name'] ?? ''),
@@ -580,25 +742,13 @@ body.faculty-portal-shell .content .faculty-overview table th {
 				</div>
 				<dl class="fo-details">
 					<div class="fo-detail">
-						<dt>Department affiliations</dt>
-						<dd>
-							<?php if ($departments): ?>
-								<span class="fo-departments">
-									<?php foreach ($departments as $department): ?>
-										<span class="fo-department"><?= e($department['dept_Name']) ?></span>
-									<?php endforeach; ?>
-								</span>
-							<?php else: ?>
-								Not recorded
-							<?php endif; ?>
-						</dd>
+						<dt>Teaching departments</dt>
+                        <dd>
+                            <?= e($departmentLabels ? implode(' · ', $departmentLabels) : 'No teaching assignments this semester') ?>
+                        </dd>
 					</div>
 					<div class="fo-detail">
-						<dt>Specialty</dt>
-						<dd><?= e(trim((string) $faculty['Specialty']) !== '' ? $faculty['Specialty'] : 'Not recorded') ?></dd>
-					</div>
-					<div class="fo-detail">
-						<dt>Faculty Status</dt>
+						<dt>Teaching status for selected semester</dt>
 						<dd><span class="fo-status"><?= e($facultyStatus) ?></span></dd>
 					</div>
 					<div class="fo-detail">
@@ -606,24 +756,86 @@ body.faculty-portal-shell .content .faculty-overview table th {
 						<dd><?= e($semester['semester_Name'] ?? 'Fall 2026 unavailable') ?></dd>
 					</div>
 				</dl>
-			</section>
 
-			<section class="fo-summary" aria-label="<?= e($overviewSemesterName) ?> teaching summary">
-				<article class="fo-card fo-metric">
+<div class="fo-summary fo-merged-summary">
+				<article class="fo-metric">
 					<h2>Teaching Credits</h2>
 					<p><?= $workload['teaching_credits'] === null ? 'Unknown' : (int) $workload['teaching_credits'] ?></p>
 				</article>
-				<article class="fo-card fo-metric">
+				<article class="fo-metric">
 					<h2>Active Sections</h2>
 					<p><?= (int) $workload['assigned_sections'] ?></p>
 				</article>
-				<article class="fo-card fo-metric">
+				<article class="fo-metric">
 					<h2>Unique Enrolled Students</h2>
 					<p><?= $semester ? $enrolledStudentCount : 0 ?></p>
 				</article>
-			</section>
+			</div>
+</section>
 
 			<?php require_once __DIR__ . '/../includes/demo_schedule_notice.php'; demo_schedule_notice((int) ($semesterID ?? 0)); ?>
+			<?php
+			$recentGradeRequests = all_rows($pdo, "
+				SELECT r.request_ID, r.grade_component, r.CRN, r.status, r.review_notes,
+				       r.reviewed_At, r.created_At, cs.course_ID, cs.semester_ID
+				FROM Final_Grade_Correction_Request r
+				LEFT JOIN Course_Section cs ON cs.CRN = r.CRN
+				WHERE r.requested_By = ?
+				ORDER BY COALESCE(r.reviewed_At, r.created_At) DESC, r.request_ID DESC
+				LIMIT 5", [$facultyID]);
+			$recentAdvisingRequests = all_rows($pdo, "
+				SELECT a.requested_DateTime, a.status, a.advisor_Response,
+				       CONCAT_WS(' ', u.first_Name, u.last_Name) AS student_name
+				FROM Advising_Appointment a
+				LEFT JOIN User u ON u.user_ID = a.student_ID
+				WHERE a.faculty_ID = ?
+				ORDER BY a.requested_DateTime DESC, a.appointment_ID DESC
+				LIMIT 3", [$facultyID]);
+			?>
+			<section class="fo-card fo-request-overview" aria-labelledby="fo-requests-title">
+				<h2 id="fo-requests-title">Request Updates</h2>
+				<?php if (!$recentGradeRequests && !$recentAdvisingRequests): ?>
+					<p>No grade requests or advising appointments yet.</p>
+				<?php endif; ?>
+				<?php if ($recentGradeRequests): ?>
+					<h3>Grade change requests</h3>
+					<ul class="fo-request-list">
+						<?php foreach ($recentGradeRequests as $request): ?>
+							<li>
+								<div class="fo-request-heading">
+									<strong><?= e($request['grade_component'] ?: 'Grade') ?> correction #<?= (int)$request['request_ID'] ?></strong>
+									<span class="fo-request-status"><?= e($request['status'] === 'Rejected' ? 'Denied' : $request['status']) ?></span>
+								</div>
+								<small><?= e($request['course_ID'] ?? '') ?> · CRN <?= (int)$request['CRN'] ?> · <?= e($request['reviewed_At'] ?: $request['created_At']) ?></small>
+								<?php if (trim((string)$request['review_notes']) !== ''): ?>
+									<p>Admin note: <?= e($request['review_notes']) ?></p>
+								<?php endif; ?>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				<?php endif; ?>
+				<?php if ($recentAdvisingRequests): ?>
+					<details>
+						<summary>Recent advising appointments</summary>
+						<ul class="fo-request-list">
+							<?php foreach ($recentAdvisingRequests as $appointment): ?>
+								<li>
+									<div class="fo-request-heading">
+										<strong><?= e($appointment['student_name'] ?: 'Student appointment') ?></strong>
+										<span class="fo-request-status"><?= e($appointment['status']) ?></span>
+									</div>
+									<small><?= e($appointment['requested_DateTime']) ?></small>
+									<?php if (trim((string)$appointment['advisor_Response']) !== ''): ?>
+										<p><?= e($appointment['advisor_Response']) ?></p>
+									<?php endif; ?>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+						<a href="<?= e(url('faculty/advising_appointments.php')) ?>">View advising appointments</a>
+					</details>
+				<?php endif; ?>
+			</section>
+
 			<section class="fo-card fo-schedule" aria-labelledby="fo-schedule-title">
 				<header class="fo-schedule-heading">
 					<h2 id="fo-schedule-title">My Teaching Schedule — <?= e($overviewSemesterName) ?></h2>
@@ -650,10 +862,10 @@ body.faculty-portal-shell .content .faculty-overview table th {
 								<?php foreach ($sections as $section): ?>
 									<?php $meeting = $meetingByTimeSlot[(int) $section['time_Slot_ID']] ?? ['days' => 'To be announced', 'times' => 'To be announced']; ?>
 									<tr>
-										<td class="fo-number fo-crn-cell"><?= (int) $section['CRN'] ?></td>
-										<td><?= e($section['course_ID']) ?></td>
+										<td class="fo-number fo-crn-cell"><a class="fo-roster-link" href="rosters.php?term=<?= (int) $semesterID ?>&amp;crn=<?= (int) $section['CRN'] ?>"><?= (int) $section['CRN'] ?></a></td>
+										<td><a class="fo-roster-link" href="rosters.php?term=<?= (int) $semesterID ?>&amp;crn=<?= (int) $section['CRN'] ?>"><?= e($section['course_ID']) ?></a></td>
 										<td class="fo-number"><?= e($section['section_No']) ?></td>
-										<td><?= e($section['course_Name']) ?></td>
+										<td><a class="fo-roster-link" href="rosters.php?term=<?= (int) $semesterID ?>&amp;crn=<?= (int) $section['CRN'] ?>"><?= e($section['course_Name']) ?></a></td>
 										<td class="fo-number"><?= (int) ($section['course_Credits'] ?? 0) ?></td>
 										<td><?= e($meeting['days']) ?></td>
 										<td><?= e($meeting['times']) ?></td>
@@ -674,4 +886,70 @@ body.faculty-portal-shell .content .faculty-overview table th {
 		<?php endif; ?>
 	<?php endif; ?>
 </section>
+
+<script>
+(function () {
+    function cleanOverview() {
+        const schedule = document.querySelector(
+            '.faculty-overview .fo-schedule'
+        );
+
+        if (!schedule) return;
+
+        schedule.querySelectorAll('button').forEach(button => {
+            const label = button.textContent.trim();
+
+            if (/^(Copy|Reset|Export CSV)$/i.test(label)) {
+                button.style.display = 'none';
+            }
+        });
+
+        schedule.querySelectorAll('input').forEach(input => {
+            const placeholder = input.placeholder || '';
+
+            if (/search displayed rows/i.test(placeholder)) {
+                input.style.display = 'none';
+
+                const parent = input.parentElement;
+
+                if (parent && !parent.querySelector('table')) {
+                    const buttons = [...parent.querySelectorAll('button')];
+
+                    if (buttons.length && buttons.every(button =>
+                        /^(Reset|Export CSV)$/i.test(
+                            button.textContent.trim()
+                        )
+                    )) {
+                        parent.style.display = 'none';
+                    }
+                }
+            }
+        });
+    }
+
+    function initialize() {
+        cleanOverview();
+
+        const schedule = document.querySelector(
+            '.faculty-overview .fo-schedule'
+        );
+
+        if (schedule) {
+            new MutationObserver(cleanOverview).observe(
+                schedule,
+                {childList: true, subtree: true}
+            );
+        }
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initialize);
+    } else {
+        initialize();
+    }
+
+    window.addEventListener('load', cleanOverview);
+})();
+</script>
+
 <?php page_end(); ?>

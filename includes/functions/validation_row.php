@@ -44,6 +44,13 @@ function validate_schedule_row(array $row): array
 	}
 
 	if ((int)($row['enrolled'] ?? 0) > 10) $errors[] = 'Enrollment exceeds 10-student section limit.';
+	if ((int)($row['enrolled'] ?? 0) < 5) $errors[] = 'Active sections must have at least five enrolled students.';
+	$facultyType = (string) ($row['faculty_Type'] ?? '');
+	$facultyCap = $facultyType === 'Full-Time' ? 2 : ($facultyType === 'Part-Time' ? 1 : null);
+	if ($facultyCap !== null && (int) ($row['faculty_Section_Count'] ?? 0) > $facultyCap) {
+		$errors[] = ($facultyType === 'Full-Time' ? 'Full-time' : 'Part-time')
+			. " faculty may teach at most {$facultyCap} sections per semester.";
+	}
 
 	// Meeting times must exist and be a positive interval
 	if (empty($row['start_Time']) || empty($row['end_Time'])) {

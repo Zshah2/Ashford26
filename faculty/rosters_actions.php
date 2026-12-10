@@ -21,7 +21,7 @@ $semesterID = filter_var($_POST['semester_id'] ?? null, FILTER_VALIDATE_INT);
 $action = trim((string) ($_POST['action'] ?? ''));
 $returnURL = url('faculty/rosters.php?term=' . max(0, (int) $semesterID) . '&crn=' . max(0, (int) $crn));
 
-if (!$crn || !$semesterID || !in_array($action, ['save_grade_drafts', 'publish_midterm', 'publish_final'], true)) {
+if (!$crn || !$semesterID || !in_array($action, ['submit_final_grades'], true)) {
 	redirect_with_flash($returnURL, 'error', 'The grade request is invalid. Refresh the roster and try again.');
 }
 
@@ -73,98 +73,139 @@ try {
 	$withheld = 0;
 	$affectedStudents = [];
 
-	if ($action === 'save_grade_drafts') {
-		$gradeInputs = [
-			'midterm' => is_array($_POST['midterm_grades'] ?? null) ? $_POST['midterm_grades'] : [],
-			'final' => is_array($_POST['final_grades'] ?? null) ? $_POST['final_grades'] : [],
-		];
-		$stageConfig = [
-			'midterm' => ['table' => 'Midterm_Grade', 'column' => 'midterm_Grade', 'legacy' => 'legacy_midterm_Grade', 'published' => 'midterm_is_Published'],
-			'final' => ['table' => 'Final_Grade', 'column' => 'final_Grade', 'legacy' => 'legacy_Grade', 'published' => 'final_is_Published'],
-		];
-		foreach ($gradeInputs as $stage => $studentGrades) {
-			$config = $stageConfig[$stage];
-			foreach ($studentGrades as $studentKey => $rawGrade) {
-				$studentID = filter_var((string) $studentKey, FILTER_VALIDATE_INT);
-				if (!$studentID || !isset($rosterByStudent[$studentID])) {
-					throw new DomainException('A grade was submitted for a student outside this section roster.');
-				}
-				$grade = strtoupper(trim((string) $rawGrade));
-				if ($grade !== '' && !array_key_exists($grade, grade_point_scale())) {
-					throw new DomainException('Choose a valid letter grade from the existing grading scale.');
-				}
-				$row = $rosterByStudent[$studentID];
-				[$gradeOpen, $gradeMessage] = grade_component_submission_status($pdo, (int) $studentID, (int) $crn, $stage);
-				if (!$gradeOpen) {
-					throw new DomainException($gradeMessage);
-				}
-				$hasProtectedLegacy = trim((string) ($row['legacy_Grade'] ?? '')) !== ''
-					|| trim((string) ($row['legacy_midterm_Grade'] ?? '')) !== ''
-					|| trim((string) ($row['protected_history_Grade'] ?? '')) !== '';
-				$hasStageRecord = $row[$config['column']] !== null;
-				if ((int) ($row[$config['published']] ?? 0) === 1) {
-					if ($grade !== strtoupper(trim((string) $row[$config['column']]))) {
-					throw new DomainException('Published grades cannot be changed from Faculty Course Rosters.');
-					}
-					continue;
-				}
-				if ($hasProtectedLegacy && !$hasStageRecord) {
-					throw new DomainException('An existing enrollment or academic-history grade protects this student record from replacement.');
-				}
-				if ($grade === '' && !$hasStageRecord) {
-					continue;
-				}
-				if ($grade === '' && (int) ($row[$config['published']] ?? 0) === 1) {
-					throw new DomainException('A published grade cannot be cleared through draft entry.');
-				}
-				$sql = "INSERT INTO {$config['table']} (student_ID, CRN, {$config['column']}, is_Published, graded_By)
-				        VALUES (?, ?, ?, 0, ?)
-				        ON DUPLICATE KEY UPDATE {$config['column']} = VALUES({$config['column']}), graded_By = VALUES(graded_By)";
-				$pdo->prepare($sql)->execute([(int) $studentID, (int) $crn, $grade !== '' ? $grade : null, $facultyID]);
-				$updated++;
-				$affectedStudents[(int) $studentID] = true;
-			}
-		}
-		if ($updated === 0) {
-			throw new DomainException('No grade drafts were changed. Select grades before saving.');
-		}
-		audit_log($pdo, 'Update', 'Course_Grade_Draft', (string) $crn, "Faculty {$facultyID} saved {$updated} grade field(s) for semester {$semesterID}.");
-	} else {
-		$isMidterm = $action === 'publish_midterm';
-		$table = $isMidterm ? 'Midterm_Grade' : 'Final_Grade';
-		$column = $isMidterm ? 'midterm_Grade' : 'final_Grade';
-		$publishCountKey = $isMidterm ? 'midtermPublished' : 'finalPublished';
-		foreach ($rosterByStudent as $studentID => $row) {
-			$grade = trim((string) ($row[$column] ?? ''));
-			if ($grade === '') {
-				continue;
-			}
-			$hasProtectedLegacy = trim((string) ($row['legacy_Grade'] ?? '')) !== ''
-				|| trim((string) ($row['legacy_midterm_Grade'] ?? '')) !== ''
-				|| trim((string) ($row['protected_history_Grade'] ?? '')) !== '';
-			if ($hasProtectedLegacy && (int) ($row[$isMidterm ? 'midterm_is_Published' : 'final_is_Published'] ?? 0) !== 1) {
-				$withheld++;
-				continue;
-			}
-			[$gradeOpen] = grade_component_submission_status($pdo, (int) $studentID, (int) $crn, $isMidterm ? 'midterm' : 'final');
-			if (!$gradeOpen) {
-				$withheld++;
-				continue;
-			}
-			$pdo->prepare("UPDATE {$table} SET is_Published = 1, graded_By = ? WHERE student_ID = ? AND CRN = ? AND {$column} IS NOT NULL AND {$column} <> ''")
-				->execute([$facultyID, (int) $studentID, (int) $crn]);
-			// Count eligible saved records, including an idempotent re-publish.
-			${$publishCountKey}++;
-			$affectedStudents[(int) $studentID] = true;
-		}
-		if (${$publishCountKey} === 0) {
-			throw new DomainException($withheld > 0
-				? 'No saved grades could be published because grading windows are closed or existing records are protected.'
-				: 'There are no saved grades to publish for this section.');
-		}
-	}
 
-	// Overall_Grade is the sole official current grade. It is written only
+// V3_FINAL_ROSTER_WORKFLOW
+
+$submittedGrades = $_POST['final_grades'] ?? [];
+
+if (!is_array($submittedGrades)) {
+    throw new DomainException('Invalid final grade submission.');
+}
+
+$eligibleStudents = [];
+
+foreach ($rosterByStudent as $studentID => $row) {
+
+    // Previously official grades are never replaced.
+    if ((int)($row['final_is_Published'] ?? 0) === 1) {
+        continue;
+    }
+
+    if ((int)($row['overall_is_Published'] ?? 0) === 1) {
+        throw new DomainException(
+            'An official overall grade already exists.'
+        );
+    }
+
+    if (
+        trim((string)($row['legacy_Grade'] ?? '')) !== '' ||
+        trim((string)($row['legacy_midterm_Grade'] ?? '')) !== '' ||
+        trim((string)($row['protected_history_Grade'] ?? '')) !== ''
+    ) {
+        throw new DomainException(
+            'A protected academic record requires Admin review.'
+        );
+    }
+
+    if (
+        (int)($row['midterm_is_Published'] ?? 0) !== 1 ||
+        !array_key_exists(
+            strtoupper(trim((string)($row['midterm_Grade'] ?? ''))),
+            grade_point_scale()
+        )
+    ) {
+        throw new DomainException(
+            'Every student must have an official midterm grade first.'
+        );
+    }
+
+    [$gradeOpen, $gradeMessage] =
+        grade_component_submission_status(
+            $pdo,
+            (int)$studentID,
+            (int)$crn,
+            'final'
+        );
+
+    if (!$gradeOpen) {
+        throw new DomainException($gradeMessage);
+    }
+
+    $eligibleStudents[(int)$studentID] = true;
+}
+
+if (!$eligibleStudents) {
+    throw new DomainException(
+        'Final grades have already been submitted.'
+    );
+}
+
+if (count($submittedGrades) !== count($eligibleStudents)) {
+    throw new DomainException(
+        'Enter final grades for all remaining students.'
+    );
+}
+
+// Validate the entire submission before writing anything.
+foreach ($submittedGrades as $studentKey => $rawGrade) {
+
+    $studentID = filter_var(
+        (string)$studentKey,
+        FILTER_VALIDATE_INT
+    );
+
+    if (
+        !$studentID ||
+        !isset($eligibleStudents[$studentID]) ||
+        !is_string($rawGrade)
+    ) {
+        throw new DomainException(
+            'Invalid or previously graded student.'
+        );
+    }
+
+    $grade = strtoupper(trim($rawGrade));
+
+    if (!array_key_exists($grade, grade_point_scale())) {
+        throw new DomainException(
+            'Select a supported letter grade.'
+        );
+    }
+
+    $midterm = (string)$rosterByStudent[$studentID]['midterm_Grade'];
+
+    if (weighted_overall_letter_grade($midterm, $grade) === null) {
+        throw new DomainException(
+            'The overall grade could not be calculated.'
+        );
+    }
+}
+
+// Save and publish every final grade in the same transaction.
+foreach ($submittedGrades as $studentID => $rawGrade) {
+
+    $grade = strtoupper(trim($rawGrade));
+
+    $pdo->prepare(
+        "INSERT INTO Final_Grade
+            (student_ID, CRN, final_Grade, is_Published, graded_By)
+         VALUES (?, ?, ?, 1, ?)
+         ON DUPLICATE KEY UPDATE
+            final_Grade = VALUES(final_Grade),
+            is_Published = 1,
+            graded_By = VALUES(graded_By)"
+    )->execute([
+        (int)$studentID,
+        (int)$crn,
+        $grade,
+        $facultyID
+    ]);
+
+    $finalPublished++;
+    $affectedStudents[(int)$studentID] = true;
+}
+
+// Overall_Grade is the sole official current grade. It is written only
 	// after both component grades have been published and both values map to
 	// the existing letter-grade point scale. Existing Enrollment and history
 	// rows are preserved as read-only legacy records.
@@ -198,7 +239,14 @@ try {
 		$overallUpdated++;
 	}
 
-	if ($overallUpdated > 0) {
+
+if ($overallUpdated !== $finalPublished) {
+    throw new DomainException(
+        'Overall grade calculation was incomplete. No grades were saved.'
+    );
+}
+
+if ($overallUpdated > 0) {
 		foreach (array_keys($affectedStudents) as $studentID) {
 			sync_student_academic_year($pdo, (int) $studentID);
 		}

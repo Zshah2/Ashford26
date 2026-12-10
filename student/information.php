@@ -149,7 +149,8 @@ $student = one(
 	[$studentID]
 );
 $studentAcademicProgram = resolve_student_academic_program($pdo, $studentID);
-$studentAcademicProgress = student_academic_progress($pdo, $studentID);
+require_once __DIR__ . '/degree_requirement_progress.php';
+$studentAcademicProgress = student_degree_requirement_progress($pdo, $studentID);
 $studentAdvisor = one(
 	$pdo,
 	"SELECT COALESCE(NULLIF(TRIM(CONCAT_WS(' ',u.first_Name,u.last_Name)),''),CONCAT('Faculty ',a.faculty_ID)) AS advisor_Name

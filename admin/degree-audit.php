@@ -176,6 +176,11 @@ if ($selectedStudent) {
         );
     }
 
+    foreach ($semesterRecords as &$transcriptTerm) {
+        usort($transcriptTerm['courses'], 'compare_academic_course_order');
+    }
+    unset($transcriptTerm);
+
     // Put Fall 2026 first, Spring 2027 second, then other recorded terms.
     uasort($semesterRecords, static function ($a, $b) {
         $order = ['Fall 2026' => 0, 'Spring 2027' => 1];

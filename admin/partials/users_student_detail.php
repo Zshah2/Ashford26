@@ -3,7 +3,23 @@ require_once __DIR__ . '/../internal_access_guard.php';
 admin_block_direct_include(__FILE__);
  ?>
 <section class="users-student-detail" aria-label="Student record">
- <div class="dashboard-section-heading"><div><p class="dashboard-eyebrow">Student record · Read-only academic views</p><h3><?= e(trim($viewStudent['first_Name'].' '.$viewStudent['last_Name'])) ?> · <?= e($viewStudent['user_ID']) ?></h3></div><a class="btn small light" href="users.php">Close record</a></div>
+ <div class="dashboard-section-heading"><div><p class="dashboard-eyebrow">Student record · Read-only academic views</p><h3><?= e(trim($viewStudent['first_Name'].' '.$viewStudent['last_Name'])) ?> · <?= e($viewStudent['user_ID']) ?></h3></div><?php
+$adminBackParams = $_GET;
+
+foreach (['view', 'view_id', 'student_id', 'user_id', 'edit', 'edit_id', 'ajax'] as $key) {
+    unset($adminBackParams[$key]);
+}
+
+$adminBackURL = 'users.php';
+
+if ($adminBackParams) {
+    $adminBackURL .= '?' . http_build_query($adminBackParams);
+}
+?>
+<a class="btn small light"
+   href="<?= e($adminBackURL) ?>">
+    &larr; Back
+</a></div>
  <div class="users-record-nav" role="navigation" aria-label="Student record sections">
  <?php foreach (['personal'=>'Personal','academic'=>'Academic','enrollment'=>'Enrollment','transcript'=>'Transcript & Grades','audit'=>'Degree Audit','holds'=>'Holds'] as $key=>$name): ?><a href="#student-<?= e($key) ?>"><?= e($name) ?></a><?php endforeach; ?>
  </div>

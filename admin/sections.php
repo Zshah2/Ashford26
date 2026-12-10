@@ -26,6 +26,11 @@ $action = '';
 // Reference data for the forms
 require_once __DIR__ . '/sections_data.php';
 
+$sectionDraftID = (int) (filter_input(INPUT_GET, 'draft', FILTER_VALIDATE_INT) ?: 0);
+$selectedSectionDraft = $isFullAccess && $sectionDraftID > 0
+    ? one($pdo, 'SELECT * FROM Course_Section_Draft WHERE draft_ID = ?', [$sectionDraftID])
+    : null;
+
 // Dispatch form submissions to the matching action file
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
@@ -43,7 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $action = post_str('action', 20);
 
-    if ($action === 'create') {
+    if ($action === 'create' && post_str('draft_intent', 10) === 'save') {
+        require __DIR__ . '/actions/sections_save_draft.php';
+    } elseif ($action === 'create') {
         require_once __DIR__ . '/actions/sections_create.php';
     } elseif ($action === 'cancel') {
         require_once __DIR__ . '/actions/sections_cancel.php';
@@ -52,7 +59,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$createSectionDraft = [];
+$createSectionDraft = $selectedSectionDraft ? [
+    'course_id' => $selectedSectionDraft['course_ID'],
+    'semester_id' => $selectedSectionDraft['semester_ID'],
+    'section_no' => $selectedSectionDraft['section_No'],
+] : [];
 if ($action === 'create' && $error !== '') {
 	$createSectionDraft = [
 		'semester_id' => post_int('semester_id') ?? 0,
@@ -67,7 +78,7 @@ if ($action === 'create' && $error !== '') {
 		'manual_crn' => trim((string) ($_POST['manual_crn'] ?? '')),
 	];
 }
-$activeSectionsTab = $action === 'create' && $error !== '' ? 'create' : 'list';
+$activeSectionsTab = $selectedSectionDraft || ($action === 'create' && $error !== '') ? 'create' : 'list';
 
 // Filters and listing data
 require_once __DIR__ . '/sections_query.php';

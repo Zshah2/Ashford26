@@ -54,11 +54,6 @@ $selectedDepartments = array_map('strval', (array) ($createValues['department_id
       <small id="faculty-rank-message" class="user-create-message" aria-live="polite"></small>
     </div>
     <div class="user-create-field">
-      <label for="specialty">Specialty <span class="user-create-required" aria-hidden="true">*</span></label>
-      <input type="text" name="specialty" id="specialty" maxlength="100" placeholder="e.g. Software Engineering" value="<?= e($createValue('specialty')) ?>" required>
-      <small id="specialty-message" class="user-create-message" aria-live="polite"></small>
-    </div>
-    <div class="user-create-field">
       <label for="office_id">Office <span class="user-create-required" aria-hidden="true">*</span></label>
       <select name="office_id" id="office_id" required>
         <option value="">Select an available office</option>
@@ -79,6 +74,7 @@ $selectedDepartments = array_map('strval', (array) ($createValues['department_id
       </div>
       <div id="selected-departments" class="user-create-department-tags" aria-label="Selected teaching departments"></div>
       <small id="department-count" class="user-create-hint" role="status" aria-live="polite">0 of 3 departments selected.</small>
+      <small id="department-allocation-preview" class="user-create-allocation-preview" role="status" aria-live="polite">Department shares will be split evenly across selected departments.</small>
       <small id="department-message" class="user-create-message" aria-live="polite"></small>
     </div>
   </div>

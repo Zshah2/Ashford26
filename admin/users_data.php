@@ -18,8 +18,8 @@ $where = [];
 $params = [];
 if ($search !== '') {
     $like = '%' . $search . '%';
-    $where[] = '(CAST(u.user_ID AS CHAR) LIKE ? OR u.first_Name LIKE ? OR u.last_Name LIKE ? OR l.user_Email LIKE ?)';
-    array_push($params, $like, $like, $like, $like);
+    $where[] = '(CAST(u.user_ID AS CHAR) LIKE ? OR u.first_Name LIKE ? OR u.last_Name LIKE ? OR CONCAT_WS(CHAR(32), u.first_Name, u.last_Name) LIKE ? OR CONCAT_WS(CHAR(32), u.first_Name, u.middle_Name, u.last_Name) LIKE ? OR l.user_Email LIKE ?)';
+    array_push($params, $like, $like, $like, $like, $like, $like);
 }
 if ($roleFilter !== '') { $where[] = 'u.user_Type = ?'; $params[] = $roleFilter; }
 $whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
@@ -61,6 +61,9 @@ $offices = all_rows(
 		ON r.room_ID = o.office_ID
 	JOIN Building b
 		ON b.Bldg_ID = r.Bldg_ID
+	WHERE NOT EXISTS (
+		SELECT 1 FROM Faculty f WHERE f.office_ID = o.office_ID
+	)
 	ORDER BY b.Bldg_Name, r.room_Number"
 );
 
@@ -138,6 +141,7 @@ if ($viewStudent) {
     foreach ($viewStudentHistory as $item) {
         $credits = (int)$item['course_Credits'];
         $viewStudentSummary['attempted'] += $credits;
+        if (!empty($item['is_transfer_credit'])) continue;
         $pts = grade_points($item['Grade']);
         if ($pts !== null) {
             $pointsTotal += $pts * $credits;

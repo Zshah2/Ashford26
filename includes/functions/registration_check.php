@@ -23,6 +23,15 @@ function registration_check(
 		return [false, 'Registration blocked: this section has been cancelled.'];
 	}
 
+	$operationalPopulation = one(
+		$pdo,
+		"SELECT operational_Status FROM Academic_Student_Operational_Status WHERE student_ID = ?",
+		[$studentID]
+	);
+	if (($operationalPopulation['operational_Status'] ?? null) !== 'Operational') {
+		return [false, 'Registration blocked: this student is not in the approved operational population.'];
+	}
+
 	[$windowOpen, , $windowMessage] = registration_window_status(
 		$pdo,
 		(int) $section['semester_ID']

@@ -26,13 +26,33 @@ $facultyChairs = all_rows(
 	JOIN User u ON u.user_ID = f.faculty_ID
 	ORDER BY name"
 );
+$departmentChairRows = all_rows($pdo, "
+    SELECT DISTINCT
+        fd.dept_ID,
+        f.faculty_ID,
+        CONCAT_WS(' ', u.first_Name, u.last_Name) AS name,
+        fd.percent_Time
+    FROM Faculty_Department fd
+    JOIN Faculty f ON f.faculty_ID = fd.faculty_ID
+    JOIN User u ON u.user_ID = f.faculty_ID
+    WHERE fd.percent_Time > 0
+    ORDER BY fd.dept_ID, name, f.faculty_ID
+");
+
+$facultyChairsByDepartment = [];
+
+foreach ($departmentChairRows as $chairRow) {
+    $facultyChairsByDepartment[(int)$chairRow['dept_ID']][] = $chairRow;
+}
+
 $departmentOffices = all_rows($pdo, "SELECT o.office_ID, r.room_Number, b.Bldg_Name FROM Office o JOIN Room r ON r.room_ID=o.office_ID JOIN Building b ON b.Bldg_ID=r.Bldg_ID ORDER BY b.Bldg_Name,r.room_Number");
 
 $courses = all_rows(
 	$pdo,
-	"SELECT c.*, d.dept_Name
+	"SELECT c.*, d.dept_Name, restriction.course_ID AS restricted_course_ID, restriction.alternative_course_ID
 	FROM Course c
 	JOIN Department d ON d.dept_ID = c.dept_ID
+	LEFT JOIN Academic_Course_Offering_Restriction restriction ON restriction.course_ID=c.course_ID AND restriction.is_active=1
 	ORDER BY
         CASE
             WHEN c.course_ID REGEXP '^[A-Za-z]{2}'

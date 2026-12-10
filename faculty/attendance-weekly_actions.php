@@ -99,7 +99,26 @@ try {
 	}
 	[$stillOpen, $windowMessage] = ashford_attendance_window($pdo, $crn);
 	if (!$stillOpen) throw new DomainException($windowMessage);
-	foreach ($updates as [$studentId, $date, $status]) {
+
+    // Prevent another submission for the same class date.
+    // The Course_Section row is already transaction-locked.
+    $existingSubmission = one(
+        $pdo,
+        "SELECT CRN
+         FROM Attendance_Submission
+         WHERE CRN = ?
+           AND semester_ID = ?
+           AND attendance_Date = ?
+         FOR UPDATE",
+        [$crn, $semesterId, $today]
+    );
+
+    if ($existingSubmission) {
+        throw new DomainException('Attendance already submitted.');
+    }
+
+
+    foreach ($updates as [$studentId, $date, $status]) {
 		$enrollment = one(
 			$pdo,
 			"SELECT e.student_ID FROM Enrollment e
@@ -129,7 +148,7 @@ try {
 	$pdo->prepare("INSERT INTO Attendance_Submission (CRN,semester_ID,attendance_Date,submitted_By_Faculty_ID) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE submitted_By_Faculty_ID=VALUES(submitted_By_Faculty_ID), submitted_At=CURRENT_TIMESTAMP")
 		->execute([$crn, $semesterId, $today, $facultyId]);
 	$pdo->commit();
-	$finish('success', 'Attendance saved for ' . count($updates) . ' student/date entries. It remains editable until class ends.');
+	$finish('success', 'Attendance submitted successfully.');
 } catch (Throwable $exception) {
 	if ($pdo->inTransaction()) {
 		$pdo->rollBack();

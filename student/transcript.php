@@ -41,7 +41,8 @@ $additionalMajorNames = $studentAcademicProgram['additional_major_names'];
 // Student_History preserves historical attempts; published Overall_Grade
 // supplies current official results and replaces a duplicate CRN history row.
 $historyRows = student_official_grade_records($pdo, $studentID);
-$transcriptAcademicProgress = student_academic_progress($pdo, $studentID, $historyRows);
+require_once __DIR__ . '/degree_requirement_progress.php';
+$transcriptAcademicProgress = student_degree_requirement_progress($pdo, $studentID, true);
 
 $portalSemesters = student_portal_semesters($pdo);
 $targetSemesters = [];
@@ -93,7 +94,10 @@ if ($targetSemesterIDs !== []) {
 	);
 }
 $registrationsByTermCRN = [];
+$registeredCreditsByTerm = [];
 foreach ($registrationRows as $registration) {
+	$termID = (int) $registration['semester_ID'];
+	$registeredCreditsByTerm[$termID] = ($registeredCreditsByTerm[$termID] ?? 0) + (int) $registration['course_Credits'];
 	$registrationsByTermCRN[(int) $registration['semester_ID']][(int) $registration['CRN']] = $registration;
 }
 
@@ -139,10 +143,11 @@ $earnedCourseCreditsSeen = [];
 $cumulativeGradePoints = 0.0;
 $cumulativeGradedCredits = 0;
 foreach ($historyRows as $course) {
+	$isTransferCredit = !empty($course['is_transfer_credit']);
 	$semesterID = (int) $course['semester_ID'];
-	$crn = (int) $course['CRN'];
+	$crn = (int) ($course['CRN'] ?? 0);
 	$grade = trim((string) ($course['Grade'] ?? ''));
-	$historyByTermCRN[$semesterID][$crn] = $grade;
+	if (!$isTransferCredit) $historyByTermCRN[$semesterID][$crn] = $grade;
 
 	// If a target-term history row has no grade but a live registration exists,
 	// show the actual registration state once instead of duplicating the CRN.
@@ -167,10 +172,12 @@ foreach ($historyRows as $course) {
 
 	$credits = (int) $course['course_Credits'];
 	$points = $grade !== '' ? grade_points($grade) : null;
-	$qualityPoints = $points !== null ? $points * $credits : null;
-	$courseStatus = student_course_status($grade, (string) $course['semester_Name'], false);
+	$qualityPoints = !$isTransferCredit && $points !== null ? $points * $credits : null;
+	$courseStatus = $isTransferCredit
+		? (!empty($course['is_synthetic_transfer']) ? 'Demo Transfer Credit' : 'Transfer Credit')
+		: student_course_status($grade, (string) $course['semester_Name'], false);
 	$semesterGroups[$semesterID]['items'][] = [
-		'CRN' => $crn,
+		'CRN' => $isTransferCredit ? 'Transfer' : $crn,
 		'course_ID' => (string) $course['course_ID'],
 		'course_Name' => (string) $course['course_Name'],
 		'credits' => $credits,
@@ -180,7 +187,15 @@ foreach ($historyRows as $course) {
 	];
 	$semesterGroups[$semesterID]['attempted'] += $credits;
 	$historyAttemptedCredits += $credits;
-	if ($points !== null) {
+	if ($isTransferCredit) {
+		if ($points !== null && $points >= 1.0) {
+			$courseID = (string) $course['course_ID'];
+			if (!isset($earnedCourseCreditsSeen[$courseID])) {
+				$earnedCourseCreditsSeen[$courseID] = true;
+				$semesterGroups[$semesterID]['earned'] += $credits;
+			}
+		}
+	} elseif ($points !== null) {
 		$semesterGroups[$semesterID]['gradePoints'] += $qualityPoints;
 		$semesterGroups[$semesterID]['gradedCredits'] += $credits;
 		$cumulativeGradePoints += $qualityPoints;
@@ -256,6 +271,10 @@ if ($cumulativeGPA !== null && !$cumulativeGpaIsInitial) {
 	}
 }
 
+foreach ($semesterGroups as &$transcriptTerm) {
+    usort($transcriptTerm['items'], 'compare_academic_course_order');
+}
+unset($transcriptTerm);
 $semesterGroups = array_values($semesterGroups);
 usort($semesterGroups, static function (array $a, array $b): int {
 	$priority = ['Fall 2026' => 0, 'Spring 2027' => 1];
@@ -493,7 +512,7 @@ page_start('Unofficial Transcript', 'Student', 'transcript.php');
 <div class="transcript-page">
 	<h2 class="print-title">ASHFORD UNIVERSITY — UNOFFICIAL TRANSCRIPT</h2>
 	<div class="transcript-topline">
-		<p class="transcript-subtitle">Academic history and semester registration record · Unofficial</p>
+		<p class="transcript-subtitle">Course history, grades, and credits</p>
 		<div>
 			<div class="transcript-actions" aria-label="Transcript output options">
 				<button class="transcript-action" type="button" onclick="window.print()">Print</button>
@@ -509,7 +528,11 @@ page_start('Unofficial Transcript', 'Student', 'transcript.php');
 		<div class="identity-item"><span class="identity-label">Academic Level</span><strong class="identity-value"><?= e($academicLevel) ?></strong></div>
 		<div class="identity-item"><span class="identity-label">Academic Classification</span><strong class="identity-value"><?= e($transcriptAcademicProgress['classification']) ?></strong></div>
 		<div class="identity-item"><span class="identity-label">Academic Year</span><strong class="identity-value"><?= e($transcriptAcademicProgress['year_label']) ?></strong></div>
-		<div class="identity-item"><span class="identity-label">Earned Credits</span><strong class="identity-value"><?= e((string) $transcriptAcademicProgress['earned_credits']) ?></strong></div>
+		<div class="identity-item"><span class="identity-label">Total Earned Credits</span><strong class="identity-value"><?= e((string) $historyEarnedCredits) ?></strong></div>
+		<?php if ($transcriptAcademicProgress['degree_credits_remaining'] !== null): ?>
+			<div class="identity-item"><span class="identity-label">Credits Applied to Degree</span><strong class="identity-value"><?= e((string) $transcriptAcademicProgress['applied_credits']) ?></strong></div>
+			<div class="identity-item"><span class="identity-label">Credits Remaining</span><strong class="identity-value"><?= e((string) $transcriptAcademicProgress['degree_credits_remaining']) ?></strong></div>
+		<?php endif; ?>
 		<div class="identity-item"><span class="identity-label">Enrollment Type</span><strong class="identity-value"><?= e($transcriptAcademicProgress['enrollment_type']) ?></strong></div>
 		<div class="identity-item"><span class="identity-label">Major</span><strong class="identity-value"><?= e($majorDisplay) ?></strong></div>
 		<div class="identity-item"><span class="identity-label">Minor</span><strong class="identity-value"><?= e($minorDisplay) ?></strong></div>
@@ -551,6 +574,28 @@ page_start('Unofficial Transcript', 'Student', 'transcript.php');
 
 	<?php if ($historyRows === [] && $registrationRows === []): ?>
 		<section class="term-card" role="status"><p class="term-empty">No academic history or registrations are available for this student.</p></section>
+	<?php endif; ?>
+
+	<?php if ($transcriptAcademicProgress['completed_requirements']): ?>
+		<section class="term-card" aria-labelledby="transcript-degree-requirements">
+			<h2 class="term-heading" id="transcript-degree-requirements">Completed Courses by Degree Requirement</h2>
+			<div class="table-wrap" role="region" aria-label="Completed courses by degree requirement" tabindex="0">
+				<table class="transcript-table">
+					<thead><tr><th scope="col">Requirement</th><th scope="col">Completed Courses</th></tr></thead>
+					<tbody>
+					<?php foreach ($transcriptAcademicProgress['completed_requirements'] as $requirement => $courses): ?>
+						<tr>
+							<th scope="row"><?= e($requirement) ?></th>
+							<td><?= e(implode(', ', array_map(
+								static fn(array $course): string => $course['course_ID'] . ' · ' . $course['course_Name'],
+								$courses
+							))) ?></td>
+						</tr>
+					<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
+		</section>
 	<?php endif; ?>
 
 	<?php foreach ($semesterGroups as $term): ?>
@@ -599,6 +644,9 @@ page_start('Unofficial Transcript', 'Student', 'transcript.php');
 			<?php endif; ?>
 			<div class="term-totals">
 				<span>Term Totals</span>
+				<?php if (isset($targetSemesters[(int) $term['semester_ID']])): ?>
+					<span>Registered: <?= e((string) ($registeredCreditsByTerm[(int) $term['semester_ID']] ?? 0)) ?></span>
+				<?php endif; ?>
 				<span>Attempted: <?= e((string) $term['attempted']) ?></span>
 				<span>Earned: <?= e((string) $term['earned']) ?></span>
 				<span>Term GPA: <?= $termGPA !== null ? e(number_format($termGPA, 2)) : 'N/A' ?></span>
@@ -609,7 +657,7 @@ page_start('Unofficial Transcript', 'Student', 'transcript.php');
 	<section class="cumulative-summary" aria-label="Cumulative transcript summary">
 		<h2 class="cumulative-title">Cumulative Summary</h2>
 		<div class="cumulative-metric"><span class="cumulative-label">Total Attempted</span><strong class="cumulative-value"><?= e((string) $historyAttemptedCredits) ?></strong></div>
-		<div class="cumulative-metric"><span class="cumulative-label">Total Earned</span><strong class="cumulative-value"><?= e((string) $historyEarnedCredits) ?></strong></div>
+		<div class="cumulative-metric"><span class="cumulative-label">Total Earned Credits</span><strong class="cumulative-value"><?= e((string) $historyEarnedCredits) ?></strong></div>
 		<div class="cumulative-metric"><span class="cumulative-label"><?= $cumulativeGpaIsInitial ? 'Initial GPA' : 'Cumulative GPA' ?></span><strong class="cumulative-value"><?= $cumulativeGPA !== null ? e(number_format($cumulativeGPA, 2)) . ($cumulativeGpaIsInitial ? ' · Initial' : '') : 'N/A' ?></strong></div>
 	</section>
 	<p class="transcript-disclaimer">Unofficial transcript for student reference. Official records are issued by the Registrar.</p>

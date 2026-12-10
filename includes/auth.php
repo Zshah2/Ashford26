@@ -50,17 +50,37 @@ function require_role(array $roles): void
 		);
 	}
 
+	// Recheck identity and account state on every protected request so a
+	// deactivated student or faculty account cannot continue through a stale
+	// browser session after an operational-population or security change.
+	global $pdo;
+	if (!$pdo instanceof PDO) {
+		http_response_code(403);
+		exit('403 - Account status could not be verified.');
+	}
+	try {
+		$stmt = $pdo->prepare('SELECT user_Type, is_active FROM User WHERE user_ID = ? LIMIT 1');
+		$stmt->execute([(int) $_SESSION['user_id']]);
+		$currentIdentity = $stmt->fetch(PDO::FETCH_ASSOC);
+	} catch (Throwable $error) {
+		$currentIdentity = false;
+	}
+	if (!is_array($currentIdentity)
+		|| $currentIdentity['user_Type'] !== $userType
+		|| !(bool) $currentIdentity['is_active']) {
+		$_SESSION = [];
+		if (session_status() === PHP_SESSION_ACTIVE) {
+			session_destroy();
+		}
+		header('Location: ' . app_base_path() . '/index.php');
+		exit;
+	}
+
 	// Admin authorization is tied to the current database records, not only
 	// the role captured at login. This closes stale sessions after an account
 	// is demoted, deactivated, or removed from the Admin role table, while
 	// preserving read access for both Full-Access and Read-Only Admins.
 	if ($userType === 'Admin' && in_array('Admin', $roles, true)) {
-		global $pdo;
-		if (!$pdo instanceof PDO) {
-			http_response_code(403);
-			exit('403 - Administrator access could not be verified.');
-		}
-
 		try {
 			$stmt = $pdo->prepare(
 				"SELECT u.user_Type, u.is_active, a.user_ID

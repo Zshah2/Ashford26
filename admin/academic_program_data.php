@@ -128,6 +128,7 @@ if ($selectedProgramID > 0) {
 	$selectedProgram = one($pdo, "SELECT p.{$idColumn} AS program_ID,p.{$nameColumn} AS program_Name,p.dept_ID,d.dept_Name FROM {$table} p JOIN Department d ON d.dept_ID=p.dept_ID WHERE p.{$idColumn}=?", [$selectedProgramID]);
 	if ($selectedProgram !== null) {
 		$programRequirements = all_rows($pdo, "SELECT r.{$idColumn} AS program_ID,r.course_ID,r.min_Grade_Req,c.course_Name,c.dept_ID,d.dept_Name FROM {$requirementTable} r JOIN Course c ON c.course_ID=r.course_ID JOIN Department d ON d.dept_ID=c.dept_ID WHERE r.{$idColumn}=? ORDER BY r.course_ID", [$selectedProgramID]);
+		usort($programRequirements, 'compare_academic_course_order');
 	} else {
 		$selectedProgramID = 0;
 	}

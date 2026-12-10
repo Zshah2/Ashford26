@@ -251,12 +251,12 @@ ob_start();require __DIR__.'/academic_tables_courses.php';$courseTables=ob_get_c
 </div>
 <div class="ac-table-shell"><div class="ac-table-scroll"><table class="ac-course-table" data-as-ui-ready="1" data-academic-sort-default="0"><thead><tr><th scope="col">Course ID</th><th scope="col">Course Name</th><th scope="col">Credits</th><th scope="col">Level</th><th scope="col">Actions</th></tr></thead><tbody id="ac-course-rows">
 <?php foreach($courses as $course): ?><tr data-course-row data-department="<?= e($course['dept_Name']) ?>" data-level="<?= e($course['course_Type']) ?>">
-<td><?= e($course['course_ID']) ?></td><td class="ac-course-name" title="<?= e($course['course_Name']) ?>"><?= e($course['course_Name']) ?></td><td><?= e($course['course_Credits']) ?></td><td><?= e($course['course_Type']) ?></td><td><?php if($isFullAccess): ?><a class="ac-edit" href="academic.php?edit_course=<?= e($course['course_ID']) ?>">Edit</a><?php else: ?><span aria-label="Read only">—</span><?php endif; ?></td></tr><?php endforeach; ?>
+<td><?= e($course['course_ID']) ?></td><td class="ac-course-name" title="<?= e($course['course_Name']) ?>"><?= e($course['course_Name']) ?><?php if (!empty($course['restricted_course_ID'])): ?><br><small>Restricted<?php if (!empty($course['alternative_course_ID'])): ?> · Use <?= e($course['alternative_course_ID']) ?><?php endif; ?></small><?php endif; ?></td><td><?= e($course['course_Credits']) ?></td><td><?= e($course['course_Type']) ?></td><td><?php if($isFullAccess): ?><a class="ac-edit" href="academic.php?edit_course=<?= e($course['course_ID']) ?>">Edit</a><?php else: ?><span aria-label="Read only">—</span><?php endif; ?></td></tr><?php endforeach; ?>
 </tbody></table></div></div>
 <div class="ac-pagination"><span id="ac-record-count" aria-live="polite"></span><nav class="ac-pages" aria-label="Course catalog pages" id="ac-page-buttons"></nav></div>
 </section>
-<section class="ac-panel ac-hide-contact" id="ac-panel-departments" role="tabpanel" aria-labelledby="ac-tab-departments" data-panel="departments">
-<div class="ac-section-head"><div><h2>Departments</h2><p>View department chairs and manage contact information.</p></div><div><?php if($isFullAccess): ?><button type="button" class="ac-primary" id="ac-department-toggle" aria-expanded="false" aria-controls="ac-department-create">Create Department</button><?php endif; ?> <button type="button" class="ac-secondary" id="ac-contacts">Show Contact Details</button></div></div>
+<section class="ac-panel" id="ac-panel-departments" role="tabpanel" aria-labelledby="ac-tab-departments" data-panel="departments">
+<div class="ac-section-head"><div><h2>Departments</h2><p>View department chairs and manage contact information.</p></div><div><?php if($isFullAccess): ?><button type="button" class="ac-primary" id="ac-department-toggle" aria-expanded="false" aria-controls="ac-department-create">Create Department</button><?php endif; ?> </div></div>
 <?php if($isFullAccess): ?><section class="card" id="ac-department-create" hidden><h3>Create Department</h3><form method="post" class="form-grid"><?= csrf_field() ?><input type="hidden" name="action" value="create_department"><div><label for="dept-name">Department name</label><input id="dept-name" name="dept_name" maxlength="100" required></div><div><label for="dept-email">Department email</label><input id="dept-email" name="email" type="email" maxlength="255" required></div><div><label for="dept-phone">Phone</label><input id="dept-phone" name="phone" maxlength="20" pattern="[0-9+(). x-]{7,20}" required></div><div><label for="dept-manager">Department manager</label><input id="dept-manager" name="dept_manager" maxlength="100" required></div><div><label for="dept-office">Office</label><select id="dept-office" name="office_id" required><option value="">Select office</option><?php foreach($departmentOffices as $office): ?><option value="<?= e($office['office_ID']) ?>"><?= e($office['Bldg_Name'].' · '.$office['room_Number']) ?></option><?php endforeach; ?></select></div><div><label for="dept-chair">Faculty chair</label><select id="dept-chair" name="chair_id" required><option value="">Select chair</option><?php foreach($facultyChairs as $chair): ?><option value="<?= e($chair['faculty_ID']) ?>"><?= e($chair['name']) ?></option><?php endforeach; ?></select></div><div class="form-actions" style="grid-column:1/-1"><button class="ac-primary" type="submit">Save Department</button></div></form></section><?php endif; ?>
 <?php require __DIR__.'/academic_tables_departments.php'; ?>
 </section>
@@ -294,11 +294,7 @@ if(prereqPanel){
  prereqPanel.querySelectorAll('.ac-prereq-remove-form').forEach(form=>form.addEventListener('submit',event=>{const c=form.querySelector('[name="course_id"]').value,p=form.querySelector('[name="prereq_id"]').value;if(!window.confirm(`Remove ${p} — ${form.dataset.prereqName} as a prerequisite of ${c} — ${form.dataset.courseName}?`))event.preventDefault();}));
  document.getElementById('ac-prereq-bulk-form')?.addEventListener('submit',event=>{const total=selectedRows.filter(box=>box.checked).length;if(total<1){event.preventDefault();return;}if(!window.confirm(`Are you sure you want to remove these ${total} prerequisite ${total===1?'record':'records'}? The associated courses will not be deleted.`))event.preventDefault();});
 }
-const contactButton=document.getElementById('ac-contacts');if(contactButton)contactButton.addEventListener('click',()=>{const deptPanel=document.querySelector('[data-panel="departments"]'),hidden=deptPanel.classList.toggle('ac-hide-contact');contactButton.textContent=hidden?'Show Contact Details':'Hide Contact Details';});
-const departmentToggle=document.getElementById('ac-department-toggle'),departmentForm=document.getElementById('ac-department-create');if(departmentToggle&&departmentForm)departmentToggle.addEventListener('click',()=>{departmentForm.hidden=!departmentForm.hidden;departmentToggle.setAttribute('aria-expanded',String(!departmentForm.hidden));if(!departmentForm.hidden)document.getElementById('dept-name')?.focus();});
-const dept=document.querySelector('[data-panel="departments"]');if(dept)dept.querySelectorAll('td form').forEach(form=>{let d=document.createElement('details'),s=document.createElement('summary');s.textContent='Edit';form.parentNode.insertBefore(d,form);d.append(s,form);});
 // Existing non-course tables retain their search and ten-row pagination.
-panels.filter(p=>p.dataset.panel!=='courses'&&p.dataset.panel!=='prerequisites'&&p.dataset.panel!=='programs').forEach(panel=>panel.querySelectorAll('table').forEach(table=>{const rows=[...table.querySelectorAll('tr')].filter(r=>r.querySelector('td'));if(rows.length<2)return;const sorter=installAcademicSorting(table,rows),wrap=table.closest('.table-wrap')||table.parentElement,bar=document.createElement('div');bar.className='ac-tools';const input=document.createElement('input');input.type='search';input.placeholder='Search records';input.setAttribute('aria-label','Search records');const controls=document.createElement('span'),prev=document.createElement('button'),next=document.createElement('button'),status=document.createElement('span');prev.type=next.type='button';prev.textContent='Previous';next.textContent='Next';controls.append(prev,status,next);bar.append(input,controls);wrap.parentNode.insertBefore(bar,wrap);let page=0;function draw(){const matches=sorter.sort(rows.filter(r=>r.textContent.toLowerCase().includes(input.value.toLowerCase()))),pages=Math.max(1,Math.ceil(matches.length/10));page=Math.min(page,pages-1);const visible=new Set(matches.slice(page*10,(page+1)*10)),tbody=table.tBodies[0];matches.forEach(row=>tbody.append(row));rows.forEach(r=>r.hidden=!visible.has(r));status.textContent=' '+matches.length+' records · '+(page+1)+'/'+pages+' ';prev.disabled=page===0;next.disabled=page>=pages-1;}table.dataset.academicSortRefresh='';input.addEventListener('input',()=>{page=0;draw();});prev.addEventListener('click',()=>{page--;draw();});next.addEventListener('click',()=>{page++;draw();});table.querySelectorAll('.ac-sort-button').forEach(button=>button.addEventListener('click',draw));draw();}));
 function installAcademicSorting(table,rows){
  const headerRow=table.querySelector('thead tr')||table.querySelector('tr');if(!headerRow)return {sort:list=>list};
  const columns=(table.dataset.academicSortDefault||'0').split(',').map(Number).filter(Number.isInteger),state=columns.map(index=>({index,direction:'asc'}));
@@ -316,7 +312,7 @@ function bindCourseNameReview(form,fields,onState){
  const feedback=document.getElementById('ac-course-name-feedback'),reviewBox=document.getElementById('ac-course-name-review'),warningsList=document.getElementById('ac-course-name-warnings'),confirm=document.getElementById('ac-course-name-confirm');
  let state='idle',timer=null,controller=null,requestKey='';
  function show(message,type=''){feedback.textContent=message;feedback.className='ac-name-feedback'+(type?' '+type:'');}
- function isReady(){return state==='ok'||(state==='review'&&confirm.checked);}
+ function isReady(){return state==='ok'||state==='review';}
  function notify(){if(onState)onState();}
  function check(){clearTimeout(timer);if(controller)controller.abort();if(confirm)confirm.checked=false;reviewBox.hidden=true;warningsList.replaceChildren();requestKey='';
   const deptValue=fields.department.value,levelValue=fields.level.value,nameValue=fields.name.value,descriptionValue=fields.description.value;
@@ -327,8 +323,8 @@ function bindCourseNameReview(form,fields,onState){
   timer=setTimeout(async()=>{controller=new AbortController();try{const url=new URL('academic_course_name_check.php',window.location.href);url.searchParams.set('department',deptValue);url.searchParams.set('level',levelValue);url.searchParams.set('name',nameValue);url.searchParams.set('description',descriptionValue);if(fields.courseID)url.searchParams.set('course_id',fields.courseID);const response=await fetch(url,{signal:controller.signal,headers:{Accept:'application/json'}});if(!response.ok)throw new Error('check failed');const result=await response.json();if(requestKey!==key)return;
    if(result.status==='invalid'){state='invalid';show((result.errors||['Course name is invalid.']).join(' '),'error');}
    else if(result.status==='duplicate'){state='invalid';show('This name already exists in this department and level: '+result.duplicate.course_ID+' — '+result.duplicate.course_Name+'.','error');}
-   else if(result.status==='review'){state='review';show('Review the title warnings below. Confirm to continue.','warning');reviewBox.hidden=false;(result.warnings||[]).forEach(w=>{const li=document.createElement('li');li.textContent=w;warningsList.append(li);});if(result.similar?.length){const li=document.createElement('li');li.textContent='Similar existing titles: '+result.similar.map(s=>s.course_ID+' — '+s.course_Name).join('; ');warningsList.append(li);}}
-   else if(result.status==='ok'){state='ok';show(result.unchanged?'Existing course name retained.':'No name conflicts found; academic fit was compared with the current department catalog.','valid');}
+   else if(result.status==='review'){state='review';show('Course name accepted.','warning');reviewBox.hidden=false;(result.warnings||[]).forEach(w=>{const li=document.createElement('li');li.textContent=w;warningsList.append(li);});if(result.similar?.length){const li=document.createElement('li');li.textContent='Similar existing titles: '+result.similar.map(s=>s.course_ID+' — '+s.course_Name).join('; ');warningsList.append(li);}}
+   else if(result.status==='ok'){state='ok';show(result.unchanged?'Existing course name retained.':'No duplicate course name found.','valid');}
    else throw new Error('unexpected validation response');
    notify();
   }catch(error){if(error.name==='AbortError')return;state='error';show('Course name could not be validated. Try again before saving.','error');notify();}},350);
@@ -401,5 +397,241 @@ function updateRequirementBulk(){const selected=requirementChecks.filter(box=>bo
 selectAllRequirements?.addEventListener('change',()=>{requirementChecks.forEach(box=>box.checked=selectAllRequirements.checked);updateRequirementBulk();});requirementChecks.forEach(box=>box.addEventListener('change',updateRequirementBulk));document.getElementById('ac-clear-requirement-selection')?.addEventListener('click',()=>{requirementChecks.forEach(box=>box.checked=false);if(selectAllRequirements)selectAllRequirements.checked=false;updateRequirementBulk();});
 document.getElementById('ac-remove-requirements-form')?.addEventListener('submit',event=>{const count=requirementChecks.filter(box=>box.checked).length;if(count===0||!window.confirm('Remove '+count+' selected course requirement'+(count===1?'':'s')+'? The courses and program will not be deleted.'))event.preventDefault();});document.querySelectorAll('form[id$="-remove"]').forEach(form=>form.addEventListener('submit',event=>{const courseID=form.querySelector('[name="course_id"]')?.value||'';if(!window.confirm('Remove '+courseID+' from this program requirements list?'))event.preventDefault();}));
 select(<?= json_encode($activeTab) ?>);
+})();
+</script>
+
+
+<style>
+.ac-dept-dialog {
+    width: min(640px, 92vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 26px;
+    border: 1px solid #cbd8e6;
+    border-radius: 14px;
+    background: #fff;
+    color: #17365e;
+    box-shadow: 0 20px 65px rgba(0,0,0,.22);
+}
+.ac-dept-dialog::backdrop {
+    background: rgba(15,35,60,.45);
+}
+.ac-dept-dialog h3 {
+    margin: 0 0 8px;
+    font-size: 23px;
+}
+.ac-dept-dialog .dept-subtitle {
+    color: #60738b;
+    margin-bottom: 20px;
+}
+.ac-dept-dialog form {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 16px !important;
+}
+.ac-dept-dialog form > div {
+    min-width: 0;
+}
+.ac-dept-dialog label {
+    display: block;
+    font-size: 13px;
+    font-weight: 650;
+    margin-bottom: 6px;
+}
+.ac-dept-dialog input:not([type=hidden]),
+.ac-dept-dialog select {
+    box-sizing: border-box;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: 44px !important;
+    padding: 8px 12px;
+    border: 1px solid #aebfd2;
+    border-radius: 8px;
+    background: white;
+    font-size: 14px;
+    color: #17365e;
+}
+.ac-dept-dialog .dept-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 8px;
+}
+.ac-dept-dialog button {
+    min-height: 40px;
+}
+#ac-panel-departments td {
+    vertical-align: middle;
+    padding: 12px;
+}
+#ac-panel-departments td:last-child {
+    white-space: nowrap;
+}
+.ac-dept-edit {
+    padding: 7px 18px;
+    border: 1px solid #b7c8db;
+    border-radius: 7px;
+    background: white;
+    color: #20568c;
+    font-weight: 650;
+    cursor: pointer;
+}
+@media(max-width:600px) {
+    .ac-dept-dialog form {
+        grid-template-columns: 1fr !important;
+    }
+}
+</style>
+
+
+<script>
+(function () {
+    const panel = document.getElementById(
+        'ac-panel-departments'
+    );
+    if (!panel) return;
+
+    panel.classList.remove('ac-hide-contact');
+
+    function makeDialog(form, title, subtitle) {
+        const dialog = document.createElement('dialog');
+        dialog.className = 'ac-dept-dialog';
+
+        const heading = document.createElement('h3');
+        heading.textContent = title;
+        dialog.append(heading);
+
+        if (subtitle) {
+            const description = document.createElement('p');
+            description.className = 'dept-subtitle';
+            description.textContent = subtitle;
+            dialog.append(description);
+        }
+
+        const submit = form.querySelector(
+            'button[type="submit"], input[type="submit"]'
+        ) || form.querySelector('button:not([type])');
+
+        const actions = document.createElement('div');
+        actions.className = 'dept-actions';
+
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'ac-secondary';
+        cancel.textContent = 'Cancel';
+
+        cancel.addEventListener('click', () => {
+            form.reset();
+            dialog.close();
+        });
+
+        actions.append(cancel);
+
+        if (submit) {
+            submit.className = 'ac-primary';
+            if (submit.tagName === 'INPUT') {
+                submit.value = 'Save Changes';
+            } else {
+                submit.textContent = title === 'Create Department'
+                    ? 'Save Department'
+                    : 'Save Changes';
+            }
+            actions.append(submit);
+        }
+
+        form.append(actions);
+        dialog.append(form);
+        document.body.append(dialog);
+
+        dialog.addEventListener('cancel', () => form.reset());
+
+        return dialog;
+    }
+
+    // CREATE DEPARTMENT
+    const createPanel = document.getElementById(
+        'ac-department-create'
+    );
+    const createButton = document.getElementById(
+        'ac-department-toggle'
+    );
+
+    if (createPanel && createButton) {
+        const form = createPanel.querySelector('form');
+
+        if (form) {
+            const dialog = makeDialog(
+                form,
+                'Create Department',
+                'Enter the new department information.'
+            );
+
+            createPanel.remove();
+            createButton.removeAttribute('aria-controls');
+            createButton.removeAttribute('aria-expanded');
+            createButton.setAttribute('aria-haspopup', 'dialog');
+
+            createButton.addEventListener('click', () => {
+                dialog.showModal();
+            });
+        }
+    }
+
+    // EDIT DEPARTMENT
+    panel.querySelectorAll('td form').forEach(form => {
+        const cell = form.closest('td');
+        const row = form.closest('tr');
+        const departmentID = row.cells[0].textContent.trim();
+        const departmentName = row.cells[1].textContent.trim();
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'ac-dept-edit';
+        button.textContent = 'Edit';
+        button.setAttribute('aria-haspopup', 'dialog');
+
+        cell.insertBefore(button, form);
+
+        const labels = {
+            email: 'Department Email',
+            phone: 'Phone Number',
+            chair_id: 'Faculty Chair'
+        };
+
+        form.querySelectorAll(
+            'input:not([type=hidden]):not([type=submit]), select'
+        ).forEach(field => {
+            if (field.closest('label') || field.labels?.length) return;
+
+            const wrapper = document.createElement('div');
+            const label = document.createElement('label');
+
+            label.textContent = labels[field.name] || field.name;
+            field.parentNode.insertBefore(wrapper, field);
+            wrapper.append(label);
+            label.append(field);
+        });
+
+        const dialog = makeDialog(
+            form,
+            'Edit Department',
+            departmentName + ' | Department ID: ' + departmentID
+        );
+
+        button.addEventListener('click', () => {
+            dialog.showModal();
+        });
+    });
+
+    // Display every department on one page.
+    panel.querySelectorAll('table').forEach(table => {
+        table.dataset.asUiReady = '1';
+        table.dataset.ashfordEnhanced = '1';
+
+        table.querySelectorAll('tbody tr').forEach(row => {
+            row.hidden = false;
+        });
+    });
 })();
 </script>

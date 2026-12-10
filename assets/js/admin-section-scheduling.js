@@ -41,20 +41,60 @@
   const dayButtons = [...form.querySelectorAll('[data-meeting-day]')];
   const clean = select => { select.replaceChildren(new Option('Select…','')); };
 
-  // Search filters the current catalog list without altering the data used by
-  // department, credit, faculty, workload, or section-number calculations.
   const courseSearch = document.getElementById('course-search');
+  const courseMatches = document.createElement('div');
+  courseMatches.className = 'section-course-matches';
+  courseMatches.hidden = true;
+  courseSearch?.after(courseMatches);
+
   function filterCourseOptions() {
     if (!courseSearch) return;
     const query = courseSearch.value.trim().toLocaleLowerCase();
-    [...course.options].forEach(option => {
-      if (!option.value) { option.hidden = false; return; }
-      const row = (data.courses || []).find(item => String(item.course_ID) === option.value);
-      option.hidden = !!query && !`${row?.course_ID || option.value} ${row?.course_Name || option.textContent}`.toLocaleLowerCase().includes(query);
-    });
-    if (course.selectedOptions[0]?.hidden) course.value = '';
+    courseMatches.replaceChildren();
+    courseMatches.hidden = !query;
+    if (!query) return;
+
+    const matches = [...course.options].filter(option =>
+      option.value && option.textContent.toLocaleLowerCase().includes(query)
+    );
+    const chooseCourse = option => {
+      course.value = option.value;
+      courseSearch.value = '';
+      filterCourseOptions();
+      course.dispatchEvent(new Event('change', {bubbles: true}));
+      course.focus();
+    };
+    const count = document.createElement('p');
+    count.setAttribute('role', 'status');
+    count.textContent = matches.length > 8
+      ? `Showing 8 of ${matches.length} matches. Keep typing to narrow the results.`
+      : matches.length === 0 ? 'No matching courses.' : `${matches.length} matching course(s)`;
+    courseMatches.append(count);
+    for (const option of matches.slice(0, 8)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'section-course-match';
+      button.textContent = option.textContent;
+      button.addEventListener('click', () => chooseCourse(option));
+      courseMatches.append(button);
+    }
   }
   courseSearch?.addEventListener('input', filterCourseOptions);
+  courseSearch?.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !courseMatches.hidden) {
+      courseSearch.value = '';
+      filterCourseOptions();
+    } else if (event.key === 'Enter' && courseSearch.value.trim()) {
+      event.preventDefault();
+      courseMatches.querySelector('button')?.focus();
+    }
+  });
+  course.addEventListener('change', () => {
+    if (!course.value || !courseSearch) return;
+    courseSearch.value = '';
+    filterCourseOptions();
+  });
+  form.addEventListener('reset', () => setTimeout(filterCourseOptions, 0));
 
   // Re-fetch live catalog data whenever the Create Section panel is opened.
   async function refreshCreateSectionCourses() {
@@ -90,8 +130,10 @@
   filterCourseOptions();
 
   function clearDownstream() {
+    const hadFaculty = Boolean(faculty.value);
     faculty.value = ''; room.value = ''; faculty.disabled = true; room.disabled = true;
     roomType.disabled = true;
+    if (hadFaculty) faculty.dispatchEvent(new Event('change', {bubbles: true}));
     status('create-capacity-total','—'); status('create-seats-available','—');
   }
   const eligibleBySlot = new Map();
@@ -110,7 +152,7 @@
     const eligible = (eligibleBySlot.get(String(first.value)) || []).slice().sort((a,b) => Number(data.workloads?.[b.faculty_ID]?.['2']?.teaching_credits || 0) - Number(data.workloads?.[a.faculty_ID]?.['2']?.teaching_credits || 0));
     eligible.forEach(member => {
       const load = data.workloads?.[member.faculty_ID]?.['2'];
-      selectOption(faculty,member.faculty_ID,`${member.name} — ${load?.employment_type || 'Unknown'} · ${load?.teaching_credits ?? 'Unknown'} teaching credits · ${load?.assigned_sections ?? 0} sections`);
+      selectOption(faculty,member.faculty_ID,`${member.name} — ${load?.employment_type || 'Unknown'} · ${load?.teaching_credits ?? 'Unknown'} teaching credits · ${load?.assigned_sections ?? 0} sections`, {facultyName: member.name, recordedType: member.recorded_type});
     });
     faculty.disabled = eligible.length === 0;
     status('create-instructor-filter-message',eligible.length ? `${eligible.length} instructor(s) match department and availability; workload is shown from highest to lowest.` : 'No instructor has a verifiable workload and matching department and availability.');
@@ -201,6 +243,7 @@
   roomType.addEventListener('change', () => { if(faculty.value) refreshRooms(); refreshValidation(); });
   room.addEventListener('change',refreshValidation);
   form.addEventListener('reset',()=>setTimeout(()=>{dayButtons.forEach(b=>{b.disabled=true;setButton(b,false)});daysField.value='';first.replaceChildren(new Option('Select meeting days first',''));secondWrap.hidden=true;second.replaceChildren(new Option('Select first Friday time slot first','0'));clearDownstream();refreshValidation();},0));
+  if (course.value) course.dispatchEvent(new Event('change', {bubbles: true}));
   refreshValidation();
 })();
 

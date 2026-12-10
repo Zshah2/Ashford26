@@ -157,7 +157,7 @@ unset($_SESSION['flash']);
 	</form>
 
 	<p class="login-help">
-		<a href="<?= e(url('forgot_password.php')) ?>" id="forgot-password-trigger">Forgot password?</a>
+		<a href="<?= e(url('forgot_password.php')) ?>" id="forgot-password-trigger">Change password or recover account</a>
 	</p>
 
 	<p class="login-help">

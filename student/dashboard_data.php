@@ -67,17 +67,23 @@ if ($schedule !== [] && $currentSemester !== null) {
 	$marks = implode(',', array_fill(0, count($sectionCRNs), '?'));
 	$sectionRows = all_rows(
 		$pdo,
-		"SELECT CRN, section_No
-		 FROM Course_Section
-		 WHERE semester_ID = ? AND is_Cancelled = 0 AND CRN IN ($marks)",
-		array_merge([$currentSemester], $sectionCRNs)
+		"SELECT cs.CRN, cs.section_No,
+		        NULLIF(TRIM(mg.midterm_Grade), '') AS published_midterm,
+		        NULLIF(TRIM(fg.final_Grade), '') AS published_final
+		 FROM Course_Section cs
+		 LEFT JOIN Midterm_Grade mg
+		   ON mg.CRN = cs.CRN AND mg.student_ID = ? AND mg.is_Published = 1
+		 LEFT JOIN Final_Grade fg
+		   ON fg.CRN = cs.CRN AND fg.student_ID = ? AND fg.is_Published = 1
+		 WHERE cs.semester_ID = ? AND cs.is_Cancelled = 0 AND cs.CRN IN ($marks)",
+		array_merge([$studentID, $studentID, $currentSemester], $sectionCRNs)
 	);
-	$sectionNumbers = [];
-	foreach ($sectionRows as $sectionRow) {
-		$sectionNumbers[(int) $sectionRow['CRN']] = (int) $sectionRow['section_No'];
-	}
+	$sectionsByCRN = array_column($sectionRows, null, 'CRN');
 	foreach ($schedule as &$course) {
-		$course['section_No'] = $sectionNumbers[(int) $course['CRN']] ?? null;
+		$section = $sectionsByCRN[(int) $course['CRN']] ?? [];
+		$course['section_No'] = $section['section_No'] ?? null;
+		$course['published_midterm'] = $section['published_midterm'] ?? null;
+		$course['published_final'] = $section['published_final'] ?? null;
 	}
 	unset($course);
 }
