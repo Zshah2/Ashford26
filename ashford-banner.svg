@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320">
+<defs><linearGradient id="bg"><stop stop-color="#081425"/><stop offset="1" stop-color="#183c58"/></linearGradient></defs>
+<rect width="1280" height="320" rx="10" fill="url(#bg)"/>
+<g stroke="#76a6c9" stroke-width="2" opacity=".25" fill="none"><path d="M0 55H170V125H275M0 260H115V195H275M1280 55H1110V125H1005M1280 260H1165V195H1005"/><rect x="60" y="110" width="115" height="22" rx="4"/><rect x="60" y="140" width="115" height="22" rx="4"/><rect x="60" y="170" width="115" height="22" rx="4"/><rect x="1105" y="110" width="115" height="22" rx="4"/><rect x="1105" y="140" width="115" height="22" rx="4"/><rect x="1105" y="170" width="115" height="22" rx="4"/></g>
+<g font-family="Arial, Helvetica, sans-serif" text-anchor="middle"><text x="640" y="60" font-size="17" letter-spacing="5" fill="#9ebbd2">COMPUTER SCIENCE CAPSTONE · 2026</text><text x="640" y="145" font-size="58" font-weight="bold" fill="#ffffff">ASHFORD UNIVERSITY</text><text x="640" y="191" font-size="26" fill="#c4d6e6">Academic Management System</text><path d="M560 220H720" stroke="#659bc5" stroke-width="3"/><text x="640" y="267" font-size="18" fill="#b5cce0">FULL-STACK DEVELOPMENT · DATABASE ARCHITECTURE · CLOUD</text></g>
+</svg>
