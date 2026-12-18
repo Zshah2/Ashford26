@@ -95,3 +95,42 @@ Private credentials, user accounts, and academic database exports are intentiona
 ---
 
 **Developed as a Computer Science Senior Capstone Project at SUNY Old Westbury.**
+
+
+## Project Showcase
+
+Screenshots from the capstone user manual (December 2026). Account information and individual academic details have been hidden for public presentation. Statistics represent a captured demonstration dataset, not current live data.
+
+### Public Website
+
+![Ashford University public website](docs/screenshots/public-website.png)
+
+<details>
+<summary>View login screen</summary>
+
+<img src="docs/screenshots/login.png" alt="Role-based login screen" width="340">
+
+</details>
+
+### Academic Portals
+
+| Student Dashboard | Faculty Dashboard |
+|---|---|
+| [![Student dashboard](docs/screenshots/student.png)](docs/screenshots/student.png) | [![Faculty dashboard](docs/screenshots/faculty.png)](docs/screenshots/faculty.png) |
+
+| Administrator Dashboard | Statistics Staff — Enrollment Analytics |
+|---|---|
+| [![Administrator dashboard](docs/screenshots/admin.png)](docs/screenshots/admin.png) | [![Enrollment analytics](docs/screenshots/statistics.png)](docs/screenshots/statistics.png) |
+
+<details>
+<summary>View course registration and academic management</summary>
+
+### Course Registration
+
+![Student course registration](docs/screenshots/registration.png)
+
+### Academic Management
+
+![Administrator course catalog](docs/screenshots/academic-management.png)
+
+</details>
