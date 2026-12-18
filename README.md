@@ -1,3 +1,10 @@
+<p align="center">
+  <img src="./ashford-banner.svg" alt="Ashford University" width="100%">
+</p>
+
+<p align="center">
+  <strong>Computer Science Senior Capstone — SUNY Old Westbury, 2026</strong>
+</p>
 
 # Ashford University | Academic Management System
 
